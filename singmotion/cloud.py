@@ -3,6 +3,7 @@
 CLI:
   python -m singmotion.cloud status
   python -m singmotion.cloud download --model longcat|infinitetalk|wan22_s2v|latentsync   (CPU only)
+  python -m singmotion.cloud reconcile [--apply]   (Modal's real bill vs runs.jsonl; --apply logs the gap)
 """
 from __future__ import annotations
 
@@ -18,12 +19,14 @@ from typing import Callable
 from .config import (CLOUD_ENABLED, MAX_JOB_COST_USD, MODAL_APP_NAME, PHASE, PHASE_BUDGET_USD, REPORTS,
                      TOTAL_BUDGET_USD)
 
-# Modal list prices (USD per GPU-second), from modal.com/pricing (checked Dec 2026).
-# CPU/RAM of the container is billed on top; we add a 12 % allowance for it.
-GPU_USD_PER_S = {"H100": 0.001097, "A100-80GB": 0.000694, "L40S": 0.000542,
-                 "H200": 0.001261,   # H200 (141 GB): approx. list price, needed for LongCat with guidance at 720p
-                 "H100:2": 2 * 0.001097}   # two H100s in one container (LongCat context parallel, "calm fast")
-CPU_RAM_OVERHEAD = 1.12
+# Modal GPU prices (USD per GPU-second) from `modal billing rates` on 2026-12-03: H100 $4.29/h, H200 $4.99/h,
+# L40S $1.99/h (A100-80GB not listed there; $2.50/h list price).
+# CPU and RAM are billed on top: Modal's bill for 2026-12-02..03 had CPU + memory = 20.4 % of the GPU cost, so we
+# add 21 % (it was 12 %, and the old GPU prices were ~9 % low: the log under-counted Modal by $9.09; see reconcile).
+GPU_USD_PER_S = {"H100": 4.29 / 3600, "A100-80GB": 2.50 / 3600, "L40S": 1.99 / 3600,
+                 "H200": 4.99 / 3600,   # H200 (141 GB): needed for LongCat with guidance at 720p
+                 "H100:2": 2 * 4.29 / 3600}   # two H100s in one container (LongCat context parallel, "calm fast")
+CPU_RAM_OVERHEAD = 1.21
 RUNS_LOG = REPORTS / "runs.jsonl"
 
 # Developer feedback on the first LongCat run (2026-12-02): no hand movements; mouth, lips and expressions were a
@@ -285,10 +288,42 @@ def scene_images(ref_png: Path | list[Path], prompt: str | list[str], seeds: lis
     return {**res, "paths": paths, "usd_estimated": usd, "seconds_wall_local": round(secs, 1)}
 
 
+def _is_modal_record(r: dict) -> bool:
+    return r.get("gpu_requested") != "provider"   # everything else in runs.jsonl ran on Modal (incl. reconciles)
+
+
+def reconcile(since: str = "2026-12-01", apply: bool = False) -> dict:
+    """Compare Modal's own bill (Workspace billing report, full hours only) with the Modal records in runs.jsonl,
+    and with apply=True log the difference as a 'billing:reconcile' record so spent_usd() matches the real bill.
+    Our per-run figures are estimates from wall-clock time; idle/retried containers and rate changes are only
+    visible on Modal's bill (2026-12-03: a failed call was re-run by Modal unseen, ~$1)."""
+    import datetime as dt
+    import modal
+    start = dt.datetime.fromisoformat(since).replace(tzinfo=dt.timezone.utc)
+    end = dt.datetime.now(dt.timezone.utc).replace(minute=0, second=0, microsecond=0)
+    billed = sum(float(r.cost) for r in modal.Workspace.from_context().billing.report(start=start, end=end,
+                                                                                      resolution="h"))
+    end_local = end.astimezone().strftime("%Y%m%d_%H%M%S")
+    since_local = start.astimezone().strftime("%Y%m%d_%H%M%S")
+    recs = [json.loads(l) for l in RUNS_LOG.read_text().splitlines() if l.strip()] if RUNS_LOG.exists() else []
+    logged = sum(record_usd(r) for r in recs if _is_modal_record(r) and since_local <= r["time"] < end_local)
+    out = {"modal_billed_usd": round(billed, 2), "logged_modal_usd": round(logged, 2),
+           "difference_usd": round(billed - logged, 2), "window": f"{start.isoformat()} .. {end.isoformat()}"}
+    if apply and abs(billed - logged) >= 0.01:
+        log_run({"time": (end.astimezone() - dt.timedelta(seconds=1)).strftime("%Y%m%d_%H%M%S"),
+                 "model_key": "billing:reconcile", "gpu_requested": "modal-bill",
+                 "usd_estimated_from_wallclock": round(billed - logged, 3), **out})
+    out["spent_total_usd"] = round(spent_usd(), 2)
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status")
+    rc = sub.add_parser("reconcile", help="compare with Modal's bill; --apply logs the difference")
+    rc.add_argument("--since", default="2026-12-01")
+    rc.add_argument("--apply", action="store_true")
     dl = sub.add_parser("download")
     dl.add_argument("--model", required=True, choices=["longcat", "infinitetalk", "wan22_s2v", "latentsync", "qwen_edit"])
     a = ap.parse_args()
@@ -296,6 +331,8 @@ def main():
         print(json.dumps({"cloud_enabled": CLOUD_ENABLED, "max_job_cost_usd": MAX_JOB_COST_USD,
                           "estimates": {m: {d: estimate(m, d, "High (720p)") for d in (6, 12, 30, 60)}
                                         for m in MODEL_CHOICES}}, indent=2))
+    elif a.cmd == "reconcile":
+        print(json.dumps(reconcile(a.since, a.apply), indent=2))
     elif a.cmd == "download":
         if not CLOUD_ENABLED:
             raise SystemExit("Cloud is disabled (SINGMOTION_CLOUD_ENABLED=0).")
