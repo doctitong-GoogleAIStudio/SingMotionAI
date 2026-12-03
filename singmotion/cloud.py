@@ -1,0 +1,315 @@
+"""Local client for the cloud GPU generators: model registry, cost estimates, spend guard.
+
+CLI:
+  python -m singmotion.cloud status
+  python -m singmotion.cloud download --model longcat|infinitetalk|wan22_s2v|latentsync   (CPU only)
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import statistics
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable
+
+from .config import (CLOUD_ENABLED, MAX_JOB_COST_USD, MODAL_APP_NAME, PHASE, PHASE_BUDGET_USD, REPORTS,
+                     TOTAL_BUDGET_USD)
+
+# Modal list prices (USD per GPU-second), from modal.com/pricing (checked Dec 2026).
+# CPU/RAM of the container is billed on top; we add a 12 % allowance for it.
+GPU_USD_PER_S = {"H100": 0.001097, "A100-80GB": 0.000694, "L40S": 0.000542,
+                 "H200": 0.001261,   # H200 (141 GB): approx. list price, needed for LongCat with guidance at 720p
+                 "H100:2": 2 * 0.001097}   # two H100s in one container (LongCat context parallel, "calm fast")
+CPU_RAM_OVERHEAD = 1.12
+RUNS_LOG = REPORTS / "runs.jsonl"
+
+# Developer feedback on the first LongCat run (2026-12-02): no hand movements; mouth, lips and expressions were a
+# little exaggerated. LongCat-Avatar 1.6 runs CFG-free in its 8-step distilled mode (negative prompt and audio CFG
+# are ignored), so restraint has to come from the positive prompt and from a head-and-shoulders reference framing.
+_NO_HANDS = ("Their arms rest down below the frame; hands and fingers never appear and there are no hand gestures. "
+             "Head-and-shoulders framing, static camera, realistic skin texture, soft indoor lighting.")
+STYLE_PROMPTS = {
+    "Minimal movement": (
+        "The person sings softly while looking into the camera, calm and focused, head almost still, "
+        "small relaxed lip movements, mouth opening only slightly, natural blinking, relaxed face. " + _NO_HANDS),
+    "Natural expressive movement": (
+        "The person sings the song naturally and gently, like a relaxed amateur singer at home. The lip movements are "
+        "natural and understated, the mouth opens moderately and never wide, lips stay relaxed. Subtle facial "
+        "expressions, eyebrows move slightly with the melody, natural blinking, small gentle head nods and slight "
+        "tilts in rhythm with the music. " + _NO_HANDS),
+    "Emotional performance": (
+        "The person sings with heartfelt emotion, eyes sometimes closing gently on long notes, eyebrows and forehead "
+        "moving with the feeling of the song, the head moving softly with the musical phrasing; expressions stay "
+        "natural and believable, not theatrical. " + _NO_HANDS),
+}
+
+
+@dataclass
+class ModelSpec:
+    key: str
+    label: str
+    licence: str
+    native_fps: int
+    gen_seconds: Callable[[float], float]          # audio length the model must be conditioned on
+    projected_s: Callable[[float, str], float]     # projected wall-clock seconds on H100 (duration, quality)
+    gpu: str = "H100"
+    notes: str = ""
+
+
+def _longcat_segments(d: float) -> int:
+    return 1 + max(0, math.ceil((d * 25 - 93) / 80))
+
+
+MODELS: dict[str, ModelSpec] = {
+    "longcat": ModelSpec(
+        "longcat", "LongCat-Video-Avatar 1.6 (Meituan)", "MIT (code + weights)", 25,
+        gen_seconds=lambda d: (93 + 80 * (_longcat_segments(d) - 1)) / 25 + 0.2,
+        projected_s=lambda d, q: 200 + _longcat_segments(d) * (240 if q == "High (720p)" else 90),
+        notes="Continuous generation: 93-frame first window + 80-frame continuation windows, 8-step distilled "
+              "DMD+OPSD LoRA mix (official 1.6 setting). Whisper-large-v3 audio encoder."),
+    "infinitetalk": ModelSpec(
+        "infinitetalk", "InfiniteTalk (MeiGen, Wan2.1-I2V-14B)", "Apache-2.0 (weights + Wan2.1 base)", 25,
+        gen_seconds=lambda d: d + 1.0,
+        projected_s=lambda d, q: 240 + math.ceil((d * 25 - 81) / 72 + 1) * (420 if q == "High (720p)" else 180),
+        notes="Streaming mode, 81-frame chunks with 9 motion frames, 40 steps, text CFG 5 / audio CFG 4."),
+    "wan22_s2v": ModelSpec(
+        "wan22_s2v", "Wan2.2-S2V-14B (Alibaba)", "Apache-2.0", 16,
+        gen_seconds=lambda d: d + 0.5,
+        projected_s=lambda d, q: 240 + math.ceil(d / 5) * 260,
+        notes="Speech-to-video; output area 1024*704 with the selfie's aspect ratio; 80 frames per clip."),
+    # "calm fast" preset (SingMotion_Calm_Paid_Service_Prompt.md, step 4): 480p, 2 x H100 context parallel,
+    # FlashAttention 3, calm guidance v2. Projection until measured: ~3 min load + 3 segments x 8 steps x ~9 s.
+    "longcat_fast": ModelSpec(
+        "longcat_fast", "LongCat-Video-Avatar 1.6 · calm fast — DEFAULT (own GPU, 2xH100, 480p, FA3, ~$0.98 per 10 s)", "MIT (code + weights)", 25,
+        gen_seconds=lambda d: (93 + 80 * (_longcat_segments(d) - 1)) / 25 + 0.2,
+        projected_s=lambda d, q: 180 + _longcat_segments(d) * 8 * 9,
+        gpu="H100:2",
+        notes="Default generator (developer, 2026-12-03): the only bake-off option that passed both gates. Calm "
+              "guidance text 2.5 / audio 0.55 with the calm negative prompt, 480p on two H100s, context parallel 2, "
+              "FlashAttention 3."),
+}
+# Calm guidance v2, approved by the developer (scripts/selfie_calm.py)
+CALM_V2 = {"text_cfg": 2.0, "audio_cfg": 0.55}
+# Default calm-fast guidance: text 2.5 was the only bake-off option that passed both gates (2026-12-03; developer
+# made it the default). The stronger text guidance pushes harder against the negative prompt (head and brow motion).
+CALM_FAST = {"text_cfg": 2.5, "audio_cfg": 0.55}
+DEFAULT_MODEL = "longcat_fast"
+HYBRIDS = {"longcat+latentsync": ("longcat", "LatentSync-1.6 lip refinement (ByteDance, OpenRAIL++)"),
+           "infinitetalk+latentsync": ("infinitetalk", "LatentSync-1.6 lip refinement (ByteDance, OpenRAIL++)")}
+MODEL_CHOICES = {**{k: v.label for k, v in MODELS.items()},
+                 **{k: f"Hybrid: {MODELS[b].label} + LatentSync 1.6" for k, (b, _) in HYBRIDS.items()}}
+QUALITIES = ["High (720p)", "Draft (480p)"]
+
+
+def _measured(model: str, quality: str, gpu: str) -> list[float]:
+    """Measured wall-clock seconds per output second from previous successful runs."""
+    if not RUNS_LOG.exists():
+        return []
+    out = []
+    for line in RUNS_LOG.read_text().splitlines():
+        r = json.loads(line)
+        if (r.get("model_key") == model and r.get("quality") == quality and r.get("gpu_requested") == gpu
+                and r.get("status") != "failed" and r.get("seconds_total") and r.get("duration_s")):
+            out.append(r["seconds_total"] / r["duration_s"])
+    return out
+
+
+def estimate(model: str, duration: float, quality: str, gpu: str | None = None) -> dict:
+    from . import providers
+    if providers.is_provider(model):
+        return providers.estimate(model, duration)
+    base = HYBRIDS.get(model, (model,))[0]
+    spec = MODELS[base]
+    gpu = spec.gpu if ":" in spec.gpu else (gpu or spec.gpu)   # multi-GPU presets ignore the single-GPU picker
+    if base == "longcat_fast":
+        quality = "Draft (480p)"   # always 480p
+    meas = _measured(model, quality, gpu)
+    if meas:
+        secs, basis = statistics.median(meas) * duration, f"measured median of {len(meas)} run(s)"
+    else:
+        secs = spec.projected_s(duration, quality) * (1.0 if gpu in ("H100", "H100:2") else 1.9)
+        if model in HYBRIDS:
+            secs += 120 + 8 * duration
+        basis = "PROJECTION (no measured runs yet)"
+    usd = secs * GPU_USD_PER_S[gpu] * CPU_RAM_OVERHEAD
+    return {"seconds": round(secs), "usd": round(usd, 2), "gpu": gpu, "basis": basis}
+
+
+def log_run(record: dict):
+    if PHASE and "phase" not in record:
+        record = {**record, "phase": PHASE}
+    with RUNS_LOG.open("a") as f:
+        f.write(json.dumps(record) + "\n")
+
+
+def _fn(name: str, gpu: str | None = None):
+    import modal
+
+    f = modal.Function.from_name(MODAL_APP_NAME, name)
+    return f.with_options(gpu=gpu) if gpu else f
+
+
+def check_spend(model: str, duration: float, quality: str, gpu: str):
+    if not CLOUD_ENABLED:
+        raise PermissionError("Cloud generation is disabled. The developer must approve GPU spending and set "
+                              "SINGMOTION_CLOUD_ENABLED=1 in .env (see README, 'Cloud GPU').")
+    est = estimate(model, duration, quality, gpu)
+    if est["usd"] > MAX_JOB_COST_USD:
+        raise PermissionError(f"Estimated cost ${est['usd']} exceeds SINGMOTION_MAX_JOB_COST_USD="
+                              f"${MAX_JOB_COST_USD}. Raise the limit in .env if you approve it.")
+    spent = spent_usd()
+    # 2x safety margin on the estimate while it is still a projection; 1.1x on a provider list price
+    margin = 2.0 if est["basis"].startswith("PROJECTION") else 1.1 if est["gpu"] == "provider" else 1.3
+    if spent + est["usd"] * margin > TOTAL_BUDGET_USD:
+        raise PermissionError(f"Budget stop: ${spent:.2f} already spent + this job (~${est['usd']}, x{margin} margin) "
+                              f"would exceed the approved total of ${TOTAL_BUDGET_USD}. Ask the developer.")
+    if PHASE:
+        ps = spent_usd(PHASE)
+        if ps + est["usd"] * margin > PHASE_BUDGET_USD:
+            raise PermissionError(f"Phase budget stop ({PHASE}): ${ps:.2f} spent + this job (~${est['usd']}, x{margin}) "
+                                  f"would exceed ${PHASE_BUDGET_USD}. Ask the developer.")
+    return {**est, "spent_so_far_usd": round(spent, 2), "budget_usd": TOTAL_BUDGET_USD,
+            "phase": PHASE, "phase_spent_usd": round(spent_usd(PHASE), 2) if PHASE else None}
+
+
+def record_usd(r: dict) -> float:
+    """Cost of one logged record: the provider's billed amount where known, else our estimate."""
+    v = r.get("usd_billed")
+    return float(v) if v is not None else float(r.get("usd_estimated_from_wallclock", 0) or 0)
+
+
+def spent_usd(phase: str | None = None) -> float:
+    """All logged spend (Modal generations, weight downloads, paid provider calls including failed ones), from
+    reports/runs.jsonl. With `phase`, only the records of that phase."""
+    if not RUNS_LOG.exists():
+        return 0.0
+    recs = [json.loads(l) for l in RUNS_LOG.read_text().splitlines() if l.strip()]
+    return sum(record_usd(r) for r in recs if phase is None or r.get("phase") == phase)
+
+
+def _wait_call(call, deadline_s: float, poll_s: float = 30.0):
+    """Wait for a spawned Modal call, but never forever. On 2026-12-03 a container went silent mid-segment, Modal
+    marked the input FAILURE, and a plain call.get() kept waiting for hours. Poll the call status instead; cancel
+    and raise on a failed or terminated input or once the deadline passes."""
+    from modal.call_graph import InputStatus
+    t_end = time.time() + deadline_s
+    while True:
+        try:
+            return call.get(timeout=poll_s)
+        except TimeoutError:
+            pass
+        try:
+            status = call.get_call_graph()[0].status
+        except Exception:
+            status = None
+        if status in (InputStatus.FAILURE, InputStatus.TERMINATED, InputStatus.TIMEOUT, InputStatus.INIT_FAILURE):
+            try:
+                return call.get(timeout=5)   # surfaces the remote exception, if Modal has one
+            except TimeoutError:
+                call.cancel()
+                raise RuntimeError(f"Cloud job {call.object_id} ended with status {status.name} and returned no "
+                                   "result (the container stopped). Nothing to download; run it again.")
+        if time.time() > t_end:
+            call.cancel()
+            raise RuntimeError(f"Cloud job {call.object_id} exceeded {deadline_s / 60:.0f} min; cancelled.")
+
+
+def generate(model: str, ref_png: Path, cond_wav: Path, style: str, duration: float, quality: str,
+             gpu: str | None = None, prompt: str | None = None, gen_opts: dict | None = None) -> dict:
+    """Run one cloud generation; returns the result dict with raw 'video' bytes.
+    `prompt` (optional) replaces the style prompt, e.g. for a re-staged scene."""
+    base = HYBRIDS.get(model, (model,))[0]
+    spec = MODELS[base]
+    gpu = gpu or spec.gpu
+    img, wav = ref_png.read_bytes(), cond_wav.read_bytes()
+    prompt = prompt or STYLE_PROMPTS[style]
+    t0 = time.time()
+    if base == "longcat_fast":
+        from .providers import CALM_NEGATIVE
+        opts = {**CALM_FAST, "negative_prompt": CALM_NEGATIVE, **(gen_opts or {})}
+        # spawn + get: the job keeps running on Modal even if this client exits; its call id is saved so the
+        # result can still be fetched (modal.FunctionCall.from_id(id).get())
+        call = _fn("gen_longcat_fast").spawn(img, wav, prompt, _longcat_segments(duration), **opts)
+        with (REPORTS / "pending_calls.jsonl").open("a") as f:
+            f.write(json.dumps({"time": time.strftime("%Y%m%d_%H%M%S"), "function": "gen_longcat_fast",
+                                "call_id": call.object_id, "duration_s": duration}) + "\n")
+        res = _wait_call(call, deadline_s=30 * 60)
+    elif base == "longcat":
+        res = _fn("gen_longcat", gpu).remote(img, wav, prompt, _longcat_segments(duration),
+                                             "720p" if quality.startswith("High") else "480p", True, **(gen_opts or {}))
+    elif base == "infinitetalk":
+        res = _fn("gen_infinitetalk", gpu).remote(img, wav, prompt,
+                                                  "infinitetalk-720" if quality.startswith("High") else "infinitetalk-480")
+    elif base == "wan22_s2v":
+        res = _fn("gen_wan22_s2v", gpu).remote(img, wav, prompt, "1024*704")
+    else:
+        raise ValueError(model)
+    stages = [{k: v for k, v in res.items() if k != "video"}]
+    if model in HYBRIDS:
+        ref = _fn("refine_latentsync").remote(res["video"], wav)
+        stages.append({k: v for k, v in ref.items() if k != "video"})
+        res = {**res, "video": ref["video"]}
+    res["stages"] = stages
+    res["seconds_wall_local"] = round(time.time() - t0, 1)
+    if res.get("seconds_total") is not None:   # container start + image load + transfers (cold start part)
+        res["seconds_container_start_and_transfer"] = round(res["seconds_wall_local"] - res["seconds_total"], 1)
+    return res
+
+
+def scene_images(ref_png: Path | list[Path], prompt: str | list[str], seeds: list[int], out_dir: Path, gpu: str = "H100",
+                 width: int = 928, height: int = 1664, names: list[str] | None = None) -> dict:
+    """Re-stage the selfie in new scenes (Qwen-Image-Edit-2511 on the cloud GPU).
+    Saves <name>.png per seed (default scene_seed<N>.png); `prompt` may be a list aligned with `seeds`."""
+    if not CLOUD_ENABLED:
+        raise PermissionError("Cloud generation is disabled (SINGMOTION_CLOUD_ENABLED=0).")
+    est_usd = (150 + 75 * len(seeds)) * GPU_USD_PER_S[gpu] * CPU_RAM_OVERHEAD   # projection: load + ~75 s/image
+    if spent_usd() + 2 * est_usd > TOTAL_BUDGET_USD:
+        raise PermissionError(f"Budget stop: ${spent_usd():.2f} spent of ${TOTAL_BUDGET_USD}.")
+    t0 = time.time()
+    imgs = [p.read_bytes() for p in ref_png] if isinstance(ref_png, list) else ref_png.read_bytes()
+    res = _fn("gen_scene_images", gpu).remote(imgs, prompt, seeds, width, height)
+    secs = time.time() - t0
+    out_dir.mkdir(parents=True, exist_ok=True)
+    paths = []
+    for i, (s, img) in enumerate(zip(seeds, res.pop("images"))):
+        p = out_dir / (f"{names[i]}.png" if names else f"scene_seed{s}.png")
+        p.write_bytes(img)
+        paths.append(p)
+    usd = round(secs * GPU_USD_PER_S[gpu] * CPU_RAM_OVERHEAD, 3)
+    log_run({"time": time.strftime("%Y%m%d_%H%M%S"), "model_key": "scene:qwen_edit", "gpu_requested": gpu,
+             "seconds_total": round(secs, 1), "usd_estimated_from_wallclock": usd, "prompt": prompt,
+             "outputs": [p.name for p in paths], "detail": res})
+    return {**res, "paths": paths, "usd_estimated": usd, "seconds_wall_local": round(secs, 1)}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("status")
+    dl = sub.add_parser("download")
+    dl.add_argument("--model", required=True, choices=["longcat", "infinitetalk", "wan22_s2v", "latentsync", "qwen_edit"])
+    a = ap.parse_args()
+    if a.cmd == "status":
+        print(json.dumps({"cloud_enabled": CLOUD_ENABLED, "max_job_cost_usd": MAX_JOB_COST_USD,
+                          "estimates": {m: {d: estimate(m, d, "High (720p)") for d in (6, 12, 30, 60)}
+                                        for m in MODEL_CHOICES}}, indent=2))
+    elif a.cmd == "download":
+        if not CLOUD_ENABLED:
+            raise SystemExit("Cloud is disabled (SINGMOTION_CLOUD_ENABLED=0).")
+        if spent_usd() + 1.0 > TOTAL_BUDGET_USD:
+            raise SystemExit(f"Budget stop: ${spent_usd():.2f} spent of ${TOTAL_BUDGET_USD}.")
+        t0 = time.time()
+        res = _fn("download_weights").remote(a.model)
+        secs = time.time() - t0
+        # CPU container: 4 cores + 8 GiB at Modal list prices (~$0.0000131/core-s, ~$0.00000222/GiB-s)
+        usd = secs * (4 * 0.0000131 + 8 * 0.00000222)
+        log_run({"time": time.strftime("%Y%m%d_%H%M%S"), "model_key": f"download:{a.model}", "seconds_total": round(secs, 1),
+                 "usd_estimated_from_wallclock": round(usd, 3), "detail": res})
+        print(json.dumps({**res, "usd_estimated": round(usd, 3), "spent_total_usd": round(spent_usd(), 2)}, indent=2))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SingMotion Compare</title>
+<style>
+  :root { --bg:#111317; --panel:#1b1e24; --text:#e8e8ea; --muted:#9aa0a8; --accent:#f0a020; --line:#2c3038; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 system-ui, Segoe UI, sans-serif; }
+  header { padding:12px 16px; border-bottom:1px solid var(--line); display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  header h1 { font-size:16px; margin:0 16px 0 0; }
+  button, select { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 10px; font:inherit; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  #time { font-variant-numeric: tabular-nums; color:var(--muted); min-width:170px; }
+  #grid { display:grid; gap:10px; padding:12px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .tile { background:var(--panel); border:1px solid var(--line); border-radius:8px; overflow:hidden; display:flex; flex-direction:column; }
+  .tile .label { padding:6px 10px; font-weight:600; display:flex; justify-content:space-between; gap:8px; }
+  .tile .label span { color:var(--muted); font-weight:400; font-size:12px; }
+  .tile video, .tile img { width:100%; max-height:70vh; object-fit:contain; background:#000; display:block; }
+  .tile .fs { padding:2px 8px; font-size:12px; }
+  footer { padding:8px 16px 24px; color:var(--muted); font-size:12px; }
+  .empty { padding:40px; color:var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>SingMotion AI — side-by-side</h1>
+  <button id="play">▶ Play all</button>
+  <button id="pause">❚❚ Pause all</button>
+  <button id="restart">⟲ Restart</button>
+  <label>Speed <select id="speed"><option value="1">1×</option><option value="0.5">0.5×</option><option value="0.25">0.25×</option><option value="0.1">0.1×</option></select></label>
+  <button id="back">◀ 1 frame</button>
+  <button id="fwd">1 frame ▶</button>
+  <label>Sound from <select id="soundsrc"></select></label>
+  <button id="fsall">⛶ Full screen</button>
+  <span id="time">0.000 s · frame 0</span>
+</header>
+<div id="grid"><div class="empty">Loading manifest…</div></div>
+<footer>All clips follow one master clock (the original song segment). Any clip that drifts by more than one frame is re-seeked.
+Frame stepping uses the frame rate of the first SingMotion clip. All SingMotion clips are AI-generated animation.</footer>
+<script>
+const grid = document.getElementById('grid');
+let master = null, vids = [], fps = 25;
+
+function fmt(t) { return `${t.toFixed(3)} s · frame ${Math.round(t * fps)}`; }
+
+async function init() {
+  const m = await (await fetch('manifest.json', {cache: 'no-store'})).json();
+  grid.innerHTML = '';
+  fps = m.fps || 25;
+  if (m.selfie) addTile({label: 'Original selfie', note: 'reference photo', img: m.selfie});
+  master = new Audio(m.audio); master.preload = 'auto';
+  const src = document.getElementById('soundsrc');
+  src.add(new Option('Original audio', 'master'));
+  for (const c of m.clips) {
+    const v = addTile(c).querySelector('video');
+    v.muted = true; vids.push(v);
+    src.add(new Option(c.label, String(vids.length - 1)));
+  }
+  if (!m.clips.length) grid.insertAdjacentHTML('beforeend', '<div class="empty">No clips selected.</div>');
+  src.onchange = () => {
+    master.muted = src.value !== 'master';
+    vids.forEach((v, i) => v.muted = String(i) !== src.value);
+  };
+  master.addEventListener('timeupdate', tick);
+  requestAnimationFrame(loop);
+}
+
+function addTile(c) {
+  const d = document.createElement('div'); d.className = 'tile';
+  const media = c.img ? `<img src="${c.img}" alt="${c.label}">`
+                      : `<video src="${c.src}" preload="auto" playsinline></video>`;
+  d.innerHTML = `<div class="label">${c.label}<span>${c.note || ''}</span></div>${media}` +
+                (c.img ? '' : '<button class="fs">⛶ full screen</button>');
+  const fsb = d.querySelector('.fs');
+  if (fsb) fsb.onclick = () => d.querySelector('video').requestFullscreen();
+  grid.appendChild(d); return d;
+}
+
+function sync(force) {
+  const t = master.currentTime;
+  for (const v of vids) {
+    const target = Math.min(t, (v.duration || 1e9) - 0.001);
+    if (force || Math.abs(v.currentTime - target) > 1 / fps) v.currentTime = target;
+  }
+}
+function tick() { document.getElementById('time').textContent = fmt(master.currentTime); }
+function loop() { if (!master.paused) sync(false); tick(); requestAnimationFrame(loop); }
+
+function setRate(r) { master.playbackRate = r; vids.forEach(v => v.playbackRate = r); }
+document.getElementById('play').onclick = async () => { sync(true); await master.play(); vids.forEach(v => v.play()); };
+document.getElementById('pause').onclick = () => { master.pause(); vids.forEach(v => v.pause()); sync(true); };
+document.getElementById('restart').onclick = () => { master.currentTime = 0; sync(true); };
+document.getElementById('speed').onchange = e => setRate(parseFloat(e.target.value));
+function step(n) { master.pause(); vids.forEach(v => v.pause());
+  master.currentTime = Math.max(0, (Math.round(master.currentTime * fps) + n) / fps + 0.0001); sync(true); tick(); }
+document.getElementById('back').onclick = () => step(-1);
+document.getElementById('fwd').onclick = () => step(1);
+document.getElementById('fsall').onclick = () => grid.requestFullscreen();
+document.addEventListener('keydown', e => {
+  if (e.key === ' ') { e.preventDefault(); (master.paused ? document.getElementById('play') : document.getElementById('pause')).click(); }
+  if (e.key === 'ArrowLeft') step(-1);
+  if (e.key === 'ArrowRight') step(1);
+});
+init().catch(e => grid.innerHTML = `<div class="empty">Could not load manifest: ${e}</div>`);
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+.venv/
+.env
+__pycache__/
+*.pyc
+tools/ffmpeg/
+tools/models/
+tools/torch_hub/
+tools/syncnet_python/
+inputs/
+jobs/
+outputs/
+reports/runs.jsonl
+
+# never commit keys or local tool settings
+Singmotions API.txt
+.claude/settings.local.json
+*.log

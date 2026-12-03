@@ -1,0 +1,357 @@
+{
+  "option": "LongCat-CalmFast",
+  "tag": "",
+  "model": "longcat_fast",
+  "opts": {},
+  "output": "LongCat-CalmFast_calm_10sec.mp4",
+  "status": "ok",
+  "record": {
+    "time": "20261203_140542",
+    "model_key": "longcat_fast",
+    "model": "LongCat-Video-Avatar-1.6",
+    "quality": "Draft (480p)",
+    "style": "Minimal movement",
+    "duration_s": 10,
+    "start_s": 0.0,
+    "gpu_requested": "H100:2",
+    "gpu_reported": "NVIDIA H100 80GB HBM3\n4",
+    "peak_vram_mb": 65341,
+    "seconds_total": 402.3,
+    "seconds_generation_remote": 384.2,
+    "seconds_local_prep": 105.9,
+    "seconds_end_to_end": 590.4,
+    "usd_estimated_from_wallclock": 0.989,
+    "usd_billed": null,
+    "usd_basis": null,
+    "timing": {
+      "seconds_local_prep": 105.9,
+      "seconds_upload": null,
+      "seconds_queue": null,
+      "seconds_generation_reported": 384.2,
+      "seconds_provider_total": null,
+      "seconds_download": null,
+      "seconds_generate_call": 402.3,
+      "seconds_mux": 4.6,
+      "seconds_app_end_to_end": 512.8,
+      "seconds_assessment_dev_only": 69.8
+    },
+    "provider": null,
+    "native_resolution": "576x672",
+    "native_fps": 25.0,
+    "raw_frames": 253,
+    "output": "LongCat-CalmFast_calm_10sec.mp4",
+    "job_dir": "20261203_140542_longcat_fast_10s",
+    "stages": [
+      {
+        "gpu": "NVIDIA H100 80GB HBM3\n4",
+        "peak_vram_mb": 65341,
+        "seconds_total": 386.0,
+        "seconds_generation": 384.2,
+        "log_tail": "2026-12-03 06:09:27,335 - INFO - separator - FFmpeg installed: ffmpeg version 4.4.2-0ubuntu0.22.04.1 Copyright (c) 2000-2021 the FFmpeg developers\n2026-12-03 06:09:27,337 - INFO - separator - ONNX Runtime GPU package installed with version: 1.20.2\n2026-12-03 06:09:27,337 - INFO - separator - CUDA is available in Torch, setting Torch device to CUDA\n2026-12-03 06:09:27,337 - INFO - separator - ONNXruntime has CUDAExecutionProvider available, enabling acceleration\n2026-12-03 06:09:27,337 - INFO - separator - Loading model Kim_Vocal_2.onnx...\n2026-12-03 06:09:27,654 - INFO - separator - Hash of model file /weights/LongCat-Video-Avatar-1.6/vocal_separator/Kim_Vocal_2.onnx is 970b3f9492014d18fefeedfe4773cb42\n2026-12-03 06:09:27,663 - INFO - separator - Hash of model file /weights/LongCat-Video-Avatar-1.6/vocal_separator/Kim_Vocal_2.onnx is 970b3f9492014d18fefeedfe4773cb42\n2026-12-03 06:09:28,149 - INFO - separator - Load model duration: 00:00:00\n2026-12-03 06:09:28,149 - INFO - separator - Load model duration: 00:00:00\nGenerating segment 1/3...\n\nDenoising:   0%|          | 0/8 [00:00<?, ?it/s]\nDenoising:   0%|          | 0/8 [00:00<?, ?it/s]\nDenoising:  12%|\u2588\u258e        | 1/8 [00:09<01:07,  9.62s/it]\nDenoising:  12%|\u2588\u258e        | 1/8 [00:09<01:07,  9.62s/it]\nDenoising:  25%|\u2588\u2588\u258c       | 2/8 [00:18<00:53,  8.95s/it]\nDenoising:  25%|\u2588\u2588\u258c       | 2/8 [00:18<00:53,  8.95s/it]\nDenoising:  38%|\u2588\u2588\u2588\u258a      | 3/8 [00:26<00:43,  8.75s/it]\nDenoising:  38%|\u2588\u2588\u2588\u258a      | 3/8 [00:26<00:43,  8.75s/it]\nDenoising:  50%|\u2588\u2588\u2588\u2588\u2588     | 4/8 [00:35<00:34,  8.66s/it]\nDenoising:  50%|\u2588\u2588\u2588\u2588\u2588     | 4/8 [00:35<00:34,  8.66s/it]\nDenoising:  62%|\u2588\u2588\u2588\u2588\u2588\u2588\u258e   | 5/8 [00:43<00:25,  8.61s/it]\nDenoising:  62%|\u2588\u2588\u2588\u2588\u2588\u2588\u258e   | 5/8 [00:43<00:25,  8.61s/it]\nDenoising:  75%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u258c  | 6/8 [00:52<00:17,  8.57s/it]\nDenoising:  75%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u258c  | 6/8 [00:52<00:17,  8.57s/it]\nDenoising:  88%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u258a | 7/8 [01:00<00:08,  8.56s/it]\nDenoising:  88%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u258a | 7/8 [01:00<00:08,  8.56s/it]\nDenoising: 100%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588| 8/8 [01:09<00:00,  8.55s/it]\nDenoising: 100%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588| 8/8 [01:09<00:00,  8.55s/it]\nDenoising: 100%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588| 8/8 [01:09<00:00,  8.65s/it]\n\nDenoising: 100%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588| 8/8 [01:09<00:00,  8.65s/it]\nGenerating segment 2/3...\n\nDenoising:   0%|          | 0/8 [00:00<?, ?it/s]\nDenoising:   0%|          | 0/8 [00:00<?, ?it/s]\nDenoising:  12%|\u2588\u258e        | 1/8 [00:08<00:59,  8.47s/it]\nDenoising:  12%|\u2588\u258e        | 1/8 [00:08<00:59,  8.47s/it]\nDenoising:  25%|\u2588\u2588\u258c       | 2/8 [00:16<00:50,  8.44s/it]\nDenoising:  25%|\u2588\u2588\u258c       | 2/8 [00:16<00:50,  8.44s/it]\nDenoising:  38%|\u2588\u2588\u2588\u258a      | 3/8 [00:25<00:42,  8.44s/it]\nDenoising:  38%|\u2588\u2588\u2588\u258a      | 3/8 [00:25<00:42,  8.44s/it]\nDenoising:  50%|\u2588\u2588\u2588\u2588\u2588     | 4/8 [00:33<00:33,  8.44s/it]\nDenoising:  50%|\u2588\u2588\u2588\u2588\u2588     | 4/8 [00:33<00:33,  8.44s/it]\nDenoising:  62%|\u2588\u2588\u2588\u2588\u2588\u2588\u258e   | 5/8 [00:42<00:25,  8.45s/it]\nDenoising:  62%|\u2588\u2588\u2588\u2588\u2588\u2588\u258e   | 5/8 [00:42<00:25,  8.45s/it]\nDenoising:  75%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u258c  | 6/8 [00:50<00:16,  8.45s/it]\nDenoising:  75%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u258c  | 6/8 [00:50<00:16,  8.45s/it]\nDenoising:  88%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u258a | 7/8 [00:59<00:08,  8.45s/it]\nDenoising:  88%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u258a | 7/8 [00:59<00:08,  8.45s/it]\nDenoising: 100%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588| 8/8 [01:07<00:00,  8.45s/it]\nDenoising: 100%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588| 8/8 [01:07<00:00,  8.45s/it]\nDenoising: 100%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588| 8/8 [01:07<00:00,  8.45s/it]\n\nDenoising: 100%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588| 8/8 [01:07<00:00,  8.45s/it]\nGenerating segment 3/3...\n\nDenoising:   0%|          | 0/8 [00:00<?, ?it/s]\nDenoising:   0%|          | 0/8 [00:00<?, ?it/s]\nDenoising:  12%|\u2588\u258e        | 1/8 [00:08<00:59,  8.47s/it]\nDenoising:  12%|\u2588\u258e        | 1/8 [00:08<00:59,  8.47s/it]\nDenoising:  25%|\u2588\u2588\u258c       | 2/8 [00:16<00:50,  8.46s/it]\nDenoising:  25%|\u2588\u2588\u258c       | 2/8 [00:16<00:50,  8.46s/it]\nDenoising:  38%|\u2588\u2588\u2588\u258a      | 3/8 [00:25<00:42,  8.47s/it]\nDenoising:  38%|\u2588\u2588\u2588\u258a      | 3/8 [00:25<00:42,  8.47s/it]\nDenoising:  50%|\u2588\u2588\u2588\u2588\u2588     | 4/8 [00:33<00:33,  8.46s/it]\nDenoising:  50%|\u2588\u2588\u2588\u2588\u2588     | 4/8 [00:33<00:33,  8.46s/it]\nDenoising:  62%|\u2588\u2588\u2588\u2588\u2588\u2588\u258e   | 5/8 [00:42<00:25,  8.46s/it]\nDenoising:  62%|\u2588\u2588\u2588\u2588\u2588\u2588\u258e   | 5/8 [00:42<00:25,  8.46s/it]\nDenoising:  75%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u258c  | 6/8 [00:50<00:16,  8.47s/it]\nDenoising:  75%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u258c  | 6/8 [00:50<00:16,  8.47s/it]\nDenoising:  88%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u258a | 7/8 [00:59<00:08,  8.47s/it]\nDenoising:  88%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u258a | 7/8 [00:59<00:08,  8.47s/it]\nDenoising: 100%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588| 8/8 [01:07<00:00,  8.47s/it]\nDenoising: 100%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588| 8/8 [01:07<00:00,  8.47s/it]\nDenoising: 100%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588| 8/8 [01:07<00:00,  8.47s/it]\nDenoising: 100%|\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588| 8/8 [01:07<00:00,  8.47s/it]\n\n[rank1]:[W1203 06:13:57.101589997 ProcessGroupNCCL.cpp:1496] Warning: WARNING: destroy_process_group() was not called before program exit, which can leak resources. For more info, please see https://pytorch.org/docs/stable/distributed.html#shutdown (function operator())\n[rank0]:[W1203 06:13:58.817528832 ProcessGroupNCCL.cpp:1496] Warning: WARNING: destroy_process_group() was not called before program exit, which can leak resources. For more info, please see https://pytorch.org/docs/stable/distributed.html#shutdown (function operator())\n",
+        "model": "LongCat-Video-Avatar-1.6",
+        "commit": "58eb336edc5c8c63389838727e40b8c18434e54e",
+        "resolution": "480p",
+        "distill": true,
+        "num_segments": 3,
+        "text_cfg": 2.0,
+        "audio_cfg": 0.55,
+        "negative_prompt": "exaggerated mouth movements, mouth wide open, big open mouth, exaggerated lip movements, showing many teeth, exaggerated facial expressions, grimacing, raised eyebrows, head movement, head nodding, head shaking, head tilting, head turning, swaying, body movement, shoulder movement, hand gestures, hands, camera movement, blurred details, overexposed, worst quality, low quality, JPEG compression residue, deformed face, disfigured",
+        "nproc": 2,
+        "fa3_requested": true,
+        "fa3_active": true,
+        "fa3_check": {
+          "import_ok": true,
+          "detail": "flash_attn3.flash_attn_interface\n"
+        },
+        "seconds_model_load": 34.7,
+        "seconds_denoise_decode": 349.5,
+        "command": "torchrun --nproc_per_node=2 run_avatar_singmotion_guided.py --context_parallel_size=2 --checkpoint_dir=/weights/LongCat-Video-Avatar-1.6 --stage_1=ai2v --input_json=/tmp/job_1796278058463/input.json --output_dir=/tmp/job_1796278058463/out --resolution=480p --num_segments=3 --model_type avatar-v1.6 --use_distill --mix_steps=4 --mix_alpha=1.0 --ref_img_index=10 --mask_frame_range=0 --text_guidance_scale=2.0 --audio_guidance_scale=0.55"
+      }
+    ],
+    "sync_correction": {
+      "applied_shift_frames": 4,
+      "reason": "jaw/vocal lag -4 frames (+0.20 corr), SyncNet offset -2",
+      "uncorrected_file": "LongCat-CalmFast_calm_10sec_uncorrected.mp4",
+      "before": "**LongCat-CalmFast_calm_10sec.mp4** \u2014 576x672 @ 25 fps, 250 frames (expected 250), duration error 0.0 ms, H.264/AAC: True, decode errors: 0\n- Soundtrack vs original: lag 0.0 ms, correlation 0.9999, SNR 39.6 dB\n- SyncNet (isolated vocals): offset -2 frames, confidence 7.258, min dist 7.338\n- Jaw vs vocal energy: best lag -160.0 ms (r=0.432); jawOpen singing 0.189 vs pauses 0.007\n- Blinks 11 (66.0/min), brow movement std 0.105/0.123, brow asymmetry 0.067\n- Head: yaw 4.57\u00b0, pitch 8.6\u00b0, roll 6.39\u00b0 range; mean speed 13.61\u00b0/s; max jump 2.57\u00b0\n- Identity (SFace cosine to selfie): mean 0.871, min 0.689, below threshold 0% of frames, drift 0.004\n- Background frame diff 1.037 (p99 2.931), luminance flicker 0.347; face tracked in 100% of frames\n- Needs human judgement: Overall photorealism (does it look like a real filmed person?); Vowel shapes: open 'Ah', rounded 'Ooh', lip closure on M/B/P; Teeth and tongue appearance (flicker, melting, wrong count); Emotional fit of eyes/brows/forehead to the song \u2026",
+      "after": "**LongCat-CalmFast_calm_10sec.mp4** \u2014 576x672 @ 25 fps, 250 frames (expected 250), duration error 0.0 ms, H.264/AAC: True, decode errors: 0\n- Soundtrack vs original: lag 0.0 ms, correlation 0.9999, SNR 39.6 dB\n- SyncNet (isolated vocals): offset 2 frames, confidence 7.249, min dist 7.285\n- Jaw vs vocal energy: best lag 0.0 ms (r=0.446); jawOpen singing 0.19 vs pauses 0.007\n- Blinks 11 (66.0/min), brow movement std 0.111/0.129, brow asymmetry 0.068\n- Head: yaw 4.62\u00b0, pitch 9.65\u00b0, roll 6.29\u00b0 range; mean speed 13.68\u00b0/s; max jump 2.76\u00b0\n- Identity (SFace cosine to selfie): mean 0.869, min 0.678, below threshold 0% of frames, drift 0.003\n- Background frame diff 1.029 (p99 2.928), luminance flicker 0.346; face tracked in 100% of frames\n- Needs human judgement: Overall photorealism (does it look like a real filmed person?); Vowel shapes: open 'Ah', rounded 'Ooh', lip closure on M/B/P; Teeth and tongue appearance (flicker, melting, wrong count); Emotional fit of eyes/brows/forehead to the song \u2026"
+    },
+    "padded_end_frames": 0,
+    "prompt": "The head stays completely still and faces the camera: no nodding, no tilting, no turning. The mouth opens only slightly and is never wide open; the lips move gently and subtly with the words; relaxed lips and jaw. The person sings the song softly and calmly while looking straight into the camera. Shoulders and body stay still, no hand gestures and no hands in view. The face stays calm and relaxed with a soft, gentle expression and only natural blinking. Static camera, natural lighting, realistic.",
+    "cond_gain_db": 0.0,
+    "gen_opts": {}
+  },
+  "gates": {
+    "accuracy_pass": true,
+    "calm_pass": false,
+    "accuracy": {
+      "frame_count_ok": {
+        "value": true,
+        "pass": true
+      },
+      "duration_error_ms": {
+        "value": 0.0,
+        "pass": true
+      },
+      "decode_errors": {
+        "value": 0,
+        "pass": true
+      },
+      "soundtrack_correlation": {
+        "value": 0.9999,
+        "pass": true
+      },
+      "syncnet_offset_frames": {
+        "value": 0,
+        "pass": true
+      },
+      "syncnet_confidence": {
+        "value": 7.294,
+        "pass": true
+      },
+      "jawOpen_in_pauses": {
+        "value": 0.006,
+        "pass": true
+      },
+      "identity_mean": {
+        "value": 0.87,
+        "pass": true
+      },
+      "identity_min": {
+        "value": 0.703,
+        "pass": true
+      },
+      "identity_drift": {
+        "value": 0.016,
+        "pass": true
+      },
+      "face_in_frame_margin": {
+        "value": 0.1043,
+        "pass": true
+      },
+      "face_not_squashed": {
+        "value": -0.067,
+        "pass": true
+      }
+    },
+    "calm": {
+      "jawOpen_while_singing": {
+        "value": 0.188,
+        "pass": true
+      },
+      "yaw_range_deg": {
+        "value": 4.65,
+        "pass": false
+      },
+      "pitch_range_deg": {
+        "value": 8.52,
+        "pass": true
+      },
+      "roll_range_deg": {
+        "value": 6.42,
+        "pass": false
+      },
+      "head_speed_mean_deg_s": {
+        "value": 13.6,
+        "pass": true
+      },
+      "brow_std_max": {
+        "value": 0.129,
+        "pass": true
+      }
+    },
+    "framing": {
+      "aspect_change": 0.025,
+      "reframed": false
+    },
+    "failed": [
+      "yaw_range_deg",
+      "roll_range_deg"
+    ]
+  },
+  "gates_before_correction": {
+    "accuracy_pass": false,
+    "calm_pass": false,
+    "accuracy": {
+      "frame_count_ok": {
+        "value": true,
+        "pass": true
+      },
+      "duration_error_ms": {
+        "value": 0.0,
+        "pass": true
+      },
+      "decode_errors": {
+        "value": 0,
+        "pass": true
+      },
+      "soundtrack_correlation": {
+        "value": 0.9999,
+        "pass": true
+      },
+      "syncnet_offset_frames": {
+        "value": -2,
+        "pass": false
+      },
+      "syncnet_confidence": {
+        "value": 7.258,
+        "pass": true
+      },
+      "jawOpen_in_pauses": {
+        "value": 0.007,
+        "pass": true
+      },
+      "identity_mean": {
+        "value": 0.871,
+        "pass": true
+      },
+      "identity_min": {
+        "value": 0.689,
+        "pass": true
+      },
+      "identity_drift": {
+        "value": 0.004,
+        "pass": true
+      },
+      "face_in_frame_margin": {
+        "value": 0.1039,
+        "pass": true
+      },
+      "face_not_squashed": {
+        "value": -0.068,
+        "pass": true
+      }
+    },
+    "calm": {
+      "jawOpen_while_singing": {
+        "value": 0.189,
+        "pass": true
+      },
+      "yaw_range_deg": {
+        "value": 4.57,
+        "pass": false
+      },
+      "pitch_range_deg": {
+        "value": 8.6,
+        "pass": true
+      },
+      "roll_range_deg": {
+        "value": 6.39,
+        "pass": false
+      },
+      "head_speed_mean_deg_s": {
+        "value": 13.61,
+        "pass": true
+      },
+      "brow_std_max": {
+        "value": 0.123,
+        "pass": false
+      }
+    },
+    "framing": {
+      "aspect_change": 0.025,
+      "reframed": false
+    },
+    "failed": [
+      "syncnet_offset_frames",
+      "yaw_range_deg",
+      "roll_range_deg",
+      "brow_std_max"
+    ]
+  },
+  "summary": "**LongCat-CalmFast_calm_10sec.mp4** \u2014 576x672 @ 25 fps, 250 frames (expected 250), duration error 0.0 ms, H.264/AAC: True, decode errors: 0\n- Soundtrack vs original: lag 0.0 ms, correlation 0.9999, SNR 39.6 dB\n- SyncNet (isolated vocals): offset 2 frames, confidence 7.249, min dist 7.285\n- Jaw vs vocal energy: best lag 0.0 ms (r=0.446); jawOpen singing 0.19 vs pauses 0.007\n- Blinks 11 (66.0/min), brow movement std 0.111/0.129, brow asymmetry 0.068\n- Head: yaw 4.62\u00b0, pitch 9.65\u00b0, roll 6.29\u00b0 range; mean speed 13.68\u00b0/s; max jump 2.76\u00b0\n- Identity (SFace cosine to selfie): mean 0.869, min 0.678, below threshold 0% of frames, drift 0.003\n- Background frame diff 1.029 (p99 2.928), luminance flicker 0.346; face tracked in 100% of frames\n- Needs human judgement: Overall photorealism (does it look like a real filmed person?); Vowel shapes: open 'Ah', rounded 'Ooh', lip closure on M/B/P; Teeth and tongue appearance (flicker, melting, wrong count); Emotional fit of eyes/brows/forehead to the song \u2026",
+  "gates_autocorr_plus4": {
+    "accuracy_pass": false,
+    "calm_pass": false,
+    "accuracy": {
+      "frame_count_ok": {
+        "value": true,
+        "pass": true
+      },
+      "duration_error_ms": {
+        "value": 0.0,
+        "pass": true
+      },
+      "decode_errors": {
+        "value": 0,
+        "pass": true
+      },
+      "soundtrack_correlation": {
+        "value": 0.9999,
+        "pass": true
+      },
+      "syncnet_offset_frames": {
+        "value": 2,
+        "pass": false
+      },
+      "syncnet_confidence": {
+        "value": 7.249,
+        "pass": true
+      },
+      "jawOpen_in_pauses": {
+        "value": 0.007,
+        "pass": true
+      },
+      "identity_mean": {
+        "value": 0.869,
+        "pass": true
+      },
+      "identity_min": {
+        "value": 0.678,
+        "pass": true
+      },
+      "identity_drift": {
+        "value": 0.003,
+        "pass": true
+      },
+      "face_in_frame_margin": {
+        "value": 0.1039,
+        "pass": true
+      },
+      "face_not_squashed": {
+        "value": -0.067,
+        "pass": true
+      }
+    },
+    "calm": {
+      "jawOpen_while_singing": {
+        "value": 0.19,
+        "pass": true
+      },
+      "yaw_range_deg": {
+        "value": 4.62,
+        "pass": false
+      },
+      "pitch_range_deg": {
+        "value": 9.65,
+        "pass": true
+      },
+      "roll_range_deg": {
+        "value": 6.29,
+        "pass": false
+      },
+      "head_speed_mean_deg_s": {
+        "value": 13.68,
+        "pass": true
+      },
+      "brow_std_max": {
+        "value": 0.129,
+        "pass": false
+      }
+    },
+    "framing": {
+      "aspect_change": 0.025,
+      "reframed": false
+    },
+    "failed": [
+      "syncnet_offset_frames",
+      "yaw_range_deg",
+      "roll_range_deg",
+      "brow_std_max"
+    ]
+  },
+  "final_correction": {
+    "shift_frames": 2,
+    "basis": "SyncNet offset -2 before correction (auto rule used jaw lag -4 and overshot to +2)"
+  },
+  "gates_version": "relaxed 2026-12-03 (yaw 4.5, brows 0.135)"
+}

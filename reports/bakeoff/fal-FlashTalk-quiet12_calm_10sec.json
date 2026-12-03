@@ -1,0 +1,207 @@
+{
+  "option": "fal-FlashTalk",
+  "tag": "quiet12",
+  "model": "fal_flashtalk",
+  "opts": {
+    "seed": 20261203
+  },
+  "cond_gain_db": -12.0,
+  "output": "fal-FlashTalk-quiet12_calm_10sec.mp4",
+  "status": "ok",
+  "record": {
+    "time": "20261203_145153",
+    "model_key": "fal_flashtalk",
+    "model": "fal \u00b7 FlashTalk",
+    "quality": "-",
+    "style": "Minimal movement",
+    "duration_s": 10,
+    "start_s": 0.0,
+    "gpu_requested": "provider",
+    "gpu_reported": null,
+    "peak_vram_mb": null,
+    "seconds_total": 279.2,
+    "seconds_generation_remote": 67.00600004196167,
+    "seconds_local_prep": 20.9,
+    "seconds_end_to_end": 316.5,
+    "usd_estimated_from_wallclock": 0.2,
+    "usd_billed": null,
+    "usd_basis": "list price 0.02/s x 10 s",
+    "timing": {
+      "seconds_local_prep": 20.9,
+      "seconds_upload": 6.2,
+      "seconds_queue": 199.80764937400818,
+      "seconds_generation_reported": 67.00600004196167,
+      "seconds_provider_total": 267.7,
+      "seconds_download": 2.5,
+      "seconds_generate_call": 279.2,
+      "seconds_mux": 1.4,
+      "seconds_app_end_to_end": 301.5,
+      "seconds_assessment_dev_only": 14.5
+    },
+    "provider": {
+      "provider": "fal_flashtalk",
+      "endpoint": "fal-ai/flashtalk",
+      "resolution": "448p",
+      "request_id": "01a23aac-ef0b-7fd3-bcb9-812c98f4641a",
+      "prediction_id": null,
+      "job_id": null,
+      "request_args": {
+        "image_url": "<url>",
+        "audio_url": "<url>",
+        "seed": 20261203
+      },
+      "cleanup": {
+        "-DF6Rl_e2rIB_8O8Rrzmk_reference.png": 200,
+        "l7L4Ed1oYn0tBVH_69sm7_conditioning_vocals.wav": 200,
+        "request_payloads": 403
+      },
+      "raw_response": {
+        "submit": {
+          "status": "IN_QUEUE",
+          "request_id": "01a23aac-ef0b-7fd3-bcb9-812c98f4641a",
+          "response_url": "https://queue.fal.run/fal-ai/flashtalk/requests/01a23aac-ef0b-7fd3-bcb9-812c98f4641a",
+          "status_url": "https://queue.fal.run/fal-ai/flashtalk/requests/01a23aac-ef0b-7fd3-bcb9-812c98f4641a/status",
+          "cancel_url": "https://queue.fal.run/fal-ai/flashtalk/requests/01a23aac-ef0b-7fd3-bcb9-812c98f4641a/cancel",
+          "metrics": {},
+          "queue_position": 0,
+          "user_queue_position": 0,
+          "user_queued_count": 1
+        },
+        "status": {
+          "status": "COMPLETED",
+          "request_id": "01a23aac-ef0b-7fd3-bcb9-812c98f4641a",
+          "response_url": "https://queue.fal.run/fal-ai/flashtalk/requests/01a23aac-ef0b-7fd3-bcb9-812c98f4641a",
+          "status_url": "https://queue.fal.run/fal-ai/flashtalk/requests/01a23aac-ef0b-7fd3-bcb9-812c98f4641a/status",
+          "cancel_url": "https://queue.fal.run/fal-ai/flashtalk/requests/01a23aac-ef0b-7fd3-bcb9-812c98f4641a/cancel",
+          "logs": null,
+          "metrics": {
+            "inference_time": 67.00600004196167
+          }
+        },
+        "result": {
+          "seed": 20261203,
+          "duration": 10.08,
+          "timings": {
+            "download_seconds": 2.903,
+            "inference_seconds": 57.549,
+            "prepare_seconds": 1.623,
+            "generation_seconds": 54.253,
+            "encode_seconds": 1.633,
+            "num_chunks": 9.0,
+            "total_frames": 252.0,
+            "total_seconds": 60.451
+          }
+        },
+        "video_meta": {
+          "content_type": "video/mp4",
+          "file_name": "YO1il_IG7MCdmP9r9PUPu_w4HDrs3t.mp4",
+          "file_size": 1368655
+        }
+      },
+      "billed": null
+    },
+    "native_resolution": "448x768",
+    "native_fps": 25.0,
+    "raw_frames": 250,
+    "output": "fal-FlashTalk-quiet12_calm_10sec.mp4",
+    "job_dir": "20261203_145153_fal_flashtalk_10s",
+    "stages": null,
+    "sync_correction": null,
+    "padded_end_frames": 0,
+    "prompt": "The person sings softly while looking into the camera, calm and focused, head almost still, small relaxed lip movements, mouth opening only slightly, natural blinking, relaxed face. Their arms rest down below the frame; hands and fingers never appear and there are no hand gestures. Head-and-shoulders framing, static camera, realistic skin texture, soft indoor lighting.",
+    "cond_gain_db": -12.0,
+    "gen_opts": {
+      "seed": 20261203
+    }
+  },
+  "gates": {
+    "accuracy_pass": true,
+    "calm_pass": false,
+    "accuracy": {
+      "frame_count_ok": {
+        "value": true,
+        "pass": true
+      },
+      "duration_error_ms": {
+        "value": 0.0,
+        "pass": true
+      },
+      "decode_errors": {
+        "value": 0,
+        "pass": true
+      },
+      "soundtrack_correlation": {
+        "value": 0.9999,
+        "pass": true
+      },
+      "syncnet_offset_frames": {
+        "value": 0,
+        "pass": true
+      },
+      "syncnet_confidence": {
+        "value": 7.7,
+        "pass": true
+      },
+      "jawOpen_in_pauses": {
+        "value": 0.006,
+        "pass": true
+      },
+      "identity_mean": {
+        "value": 0.885,
+        "pass": true
+      },
+      "identity_min": {
+        "value": 0.742,
+        "pass": true
+      },
+      "identity_drift": {
+        "value": 0.003,
+        "pass": true
+      },
+      "face_in_frame_margin": {
+        "value": 0.1062,
+        "pass": true
+      },
+      "face_not_squashed": {
+        "value": -0.061,
+        "pass": true
+      }
+    },
+    "calm": {
+      "jawOpen_while_singing": {
+        "value": 0.269,
+        "pass": false
+      },
+      "yaw_range_deg": {
+        "value": 2.86,
+        "pass": true
+      },
+      "pitch_range_deg": {
+        "value": 8.04,
+        "pass": true
+      },
+      "roll_range_deg": {
+        "value": 5.62,
+        "pass": true
+      },
+      "head_speed_mean_deg_s": {
+        "value": 14.0,
+        "pass": true
+      },
+      "brow_std_max": {
+        "value": 0.083,
+        "pass": true
+      }
+    },
+    "framing": {
+      "aspect_change": -0.302,
+      "reframed": true
+    },
+    "failed": [
+      "jawOpen_while_singing"
+    ]
+  },
+  "gates_before_correction": null,
+  "summary": "**fal-FlashTalk-quiet12_calm_10sec.mp4** \u2014 448x768 @ 25 fps, 250 frames (expected 250), duration error 0.0 ms, H.264/AAC: True, decode errors: 0\n- Soundtrack vs original: lag 0.0 ms, correlation 0.9999, SNR 39.6 dB\n- SyncNet (isolated vocals): offset 0 frames, confidence 7.7, min dist 7.633\n- Jaw vs vocal energy: best lag -40.0 ms (r=0.55); jawOpen singing 0.269 vs pauses 0.006\n- Blinks 11 (66.0/min), brow movement std 0.078/0.083, brow asymmetry 0.098\n- Head: yaw 2.86\u00b0, pitch 8.04\u00b0, roll 5.62\u00b0 range; mean speed 14.0\u00b0/s; max jump 3.04\u00b0\n- Identity (SFace cosine to selfie): mean 0.885, min 0.742, below threshold 0% of frames, drift 0.003\n- Background frame diff 0.568 (p99 1.647), luminance flicker 0.183; face tracked in 100% of frames\n- Needs human judgement: Overall photorealism (does it look like a real filmed person?); Vowel shapes: open 'Ah', rounded 'Ooh', lip closure on M/B/P; Teeth and tongue appearance (flicker, melting, wrong count); Emotional fit of eyes/brows/forehead to the song \u2026",
+  "gates_version": "relaxed 2026-12-03 (yaw 4.5, brows 0.135)"
+}

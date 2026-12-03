@@ -1,0 +1,23 @@
+# SingMotion AI - local (Windows) environment.
+# GPU inference of the large video models runs on a cloud GPU (see singmotion/modal_app.py);
+# everything else (vocal separation, analysis, assessment, muxing, UI) runs locally.
+# PyTorch is installed separately from the CUDA wheel index by install.ps1:
+#   torch==2.6.0+cu124 torchaudio==2.6.0+cu124
+numpy>=1.26,<2.3
+scipy>=1.13
+soundfile>=0.12
+librosa>=0.10.2
+demucs==4.0.1
+opencv-python>=4.10
+mediapipe>=0.10.20
+av>=13.0
+matplotlib>=3.9
+python_speech_features>=0.6
+gradio>=5.9,<6
+fastapi>=0.115
+uvicorn>=0.32
+# Cloud images use Python 3.11 (Modal's image builder 2026.10 dropped 3.10; upstream repos document 3.10)
+modal>=1.7
+python-dotenv>=1.0
+huggingface_hub>=0.26
+psutil>=6.0

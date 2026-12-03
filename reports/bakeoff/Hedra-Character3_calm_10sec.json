@@ -1,0 +1,269 @@
+{
+  "option": "Hedra-Character3",
+  "tag": "",
+  "model": "hedra_character3",
+  "opts": {
+    "resolution": "720p"
+  },
+  "cond_gain_db": 0.0,
+  "output": "Hedra-Character3_calm_10sec.mp4",
+  "status": "ok",
+  "record": {
+    "time": "20261203_145918",
+    "model_key": "hedra_character3",
+    "model": "Hedra \u00b7 Character-3",
+    "quality": "-",
+    "style": "Minimal movement",
+    "duration_s": 10,
+    "start_s": 0.0,
+    "gpu_requested": "provider",
+    "gpu_reported": null,
+    "peak_vram_mb": null,
+    "seconds_total": 56.4,
+    "seconds_generation_remote": null,
+    "seconds_local_prep": 17.3,
+    "seconds_end_to_end": 110.0,
+    "usd_estimated_from_wallclock": 0.5,
+    "usd_billed": 0.5,
+    "usd_basis": "list price 0.05/s x 10 s",
+    "timing": {
+      "seconds_local_prep": 17.3,
+      "seconds_upload": 5.2,
+      "seconds_queue": 9.4494047164917,
+      "seconds_generation_reported": null,
+      "seconds_provider_total": 47.1,
+      "seconds_download": 2.9,
+      "seconds_generate_call": 56.4,
+      "seconds_mux": 4.7,
+      "seconds_app_end_to_end": 78.5,
+      "seconds_assessment_dev_only": 26.9
+    },
+    "provider": {
+      "provider": "hedra_character3",
+      "endpoint": "hedra-character-3",
+      "resolution": "720p",
+      "request_id": null,
+      "prediction_id": null,
+      "job_id": "job_34b0443f-b947-406d-b600-07fad9c66c5e",
+      "request_args": {
+        "input": {
+          "prompt": "The head stays completely still and faces the camera: no nodding, no tilting, no turning. The mouth opens only slightly and is never wide open; the lips move gently and subtly with the words; relaxed lips and jaw. The person sings the song softly and calmly while looking straight into the camera. Shoulders and body stay still, no hand gestures and no hands in view. The face stays calm and relaxed with a soft, gentle expression and only natural blinking. Static camera, natural lighting, realistic.",
+          "aspect_ratio": "9:16",
+          "resolution": "720p",
+          "start_image": {
+            "source": "url",
+            "url": "<url>"
+          },
+          "audio": {
+            "source": "url",
+            "url": "<url>"
+          },
+          "duration_ms": 10000
+        }
+      },
+      "cleanup": {
+        "note": "Hedra v3 documents no delete endpoint for files or generations"
+      },
+      "raw_response": {
+        "submit": {
+          "job_id": "job_34b0443f-b947-406d-b600-07fad9c66c5e",
+          "model": "hedra-character-3",
+          "status": "IN_QUEUE",
+          "status_url": "/v3/jobs/job_34b0443f-b947-406d-b600-07fad9c66c5e/status",
+          "result_url": "/v3/jobs/job_34b0443f-b947-406d-b600-07fad9c66c5e",
+          "estimated_completion_at": "2026-12-03T07:01:21.389000Z"
+        },
+        "status": {
+          "job_id": "job_34b0443f-b947-406d-b600-07fad9c66c5e",
+          "status": "COMPLETED",
+          "progress": 1.0,
+          "estimated_completion_at": null
+        },
+        "job": {
+          "job_id": "job_34b0443f-b947-406d-b600-07fad9c66c5e",
+          "model": "hedra-character-3",
+          "status": "COMPLETED",
+          "prompt": "The head stays completely still and faces the camera: no nodding, no tilting, no turning. The mouth opens only slightly and is never wide open; the lips move gently and subtly with the words; relaxed lips and jaw. The person sings the song softly and calmly while looking straight into the camera. Shoulders and body stay still, no hand gestures and no hands in view. The face stays calm and relaxed with a soft, gentle expression and only natural blinking. Static camera, natural lighting, realistic.",
+          "outputs": [
+            {
+              "status": "COMPLETED",
+              "asset_id": "asset_34b0443f-b947-406d-b600-07fad9c66c5e",
+              "voice_id": null,
+              "url": "<url>",
+              "expires_at": "2026-12-04T06:59:44.499356Z",
+              "content_type": "video/mp4",
+              "width": 896,
+              "height": 1024,
+              "duration_ms": 10000,
+              "fps": 25,
+              "error": null
+            }
+          ],
+          "metrics": {
+            "processing_time_ms": null
+          },
+          "error": null,
+          "logs": [
+            {
+              "id": 2596386,
+              "timestamp": "2026-12-03T06:59:45.087275Z",
+              "level": "info",
+              "event": "queued",
+              "message": "Job queued.",
+              "source": "api",
+              "data": {}
+            },
+            {
+              "id": 2596395,
+              "timestamp": "2026-12-03T07:00:21.483893Z",
+              "level": "info",
+              "event": "finalizing",
+              "message": "Job output is being finalized.",
+              "source": "worker",
+              "data": {}
+            },
+            {
+              "id": 2596396,
+              "timestamp": "2026-12-03T07:00:21.486399Z",
+              "level": "info",
+              "event": "progress",
+              "message": "Job progress updated.",
+              "source": "provider",
+              "data": {
+                "progress": 1.0
+              }
+            },
+            {
+              "id": 2596397,
+              "timestamp": "2026-12-03T07:00:24.000035Z",
+              "level": "info",
+              "event": "completed",
+              "message": "Job completed.",
+              "source": "worker",
+              "data": {}
+            }
+          ],
+          "cost": 0.5,
+          "currency": "USD",
+          "created_by": {
+            "email": "<redacted>",
+            "name": "<redacted>",
+            "kind": "personal"
+          }
+        }
+      },
+      "billed": {
+        "cost": 0.5,
+        "currency": "USD"
+      }
+    },
+    "native_resolution": "896x1024",
+    "native_fps": 25.0,
+    "raw_frames": 250,
+    "output": "Hedra-Character3_calm_10sec.mp4",
+    "job_dir": "20261203_145918_hedra_character3_10s",
+    "stages": null,
+    "sync_correction": null,
+    "padded_end_frames": 0,
+    "prompt": "The head stays completely still and faces the camera: no nodding, no tilting, no turning. The mouth opens only slightly and is never wide open; the lips move gently and subtly with the words; relaxed lips and jaw. The person sings the song softly and calmly while looking straight into the camera. Shoulders and body stay still, no hand gestures and no hands in view. The face stays calm and relaxed with a soft, gentle expression and only natural blinking. Static camera, natural lighting, realistic.",
+    "cond_gain_db": 0.0,
+    "gen_opts": {
+      "resolution": "720p"
+    }
+  },
+  "gates": {
+    "accuracy_pass": false,
+    "calm_pass": false,
+    "accuracy": {
+      "frame_count_ok": {
+        "value": true,
+        "pass": true
+      },
+      "duration_error_ms": {
+        "value": 0.0,
+        "pass": true
+      },
+      "decode_errors": {
+        "value": 0,
+        "pass": true
+      },
+      "soundtrack_correlation": {
+        "value": 0.9999,
+        "pass": true
+      },
+      "syncnet_offset_frames": {
+        "value": -1,
+        "pass": true
+      },
+      "syncnet_confidence": {
+        "value": 7.69,
+        "pass": true
+      },
+      "jawOpen_in_pauses": {
+        "value": 0.226,
+        "pass": false
+      },
+      "identity_mean": {
+        "value": 0.828,
+        "pass": false
+      },
+      "identity_min": {
+        "value": 0.552,
+        "pass": false
+      },
+      "identity_drift": {
+        "value": 0.062,
+        "pass": false
+      },
+      "face_in_frame_margin": {
+        "value": 0.0932,
+        "pass": true
+      },
+      "face_not_squashed": {
+        "value": -0.057,
+        "pass": true
+      }
+    },
+    "calm": {
+      "jawOpen_while_singing": {
+        "value": 0.25,
+        "pass": false
+      },
+      "yaw_range_deg": {
+        "value": 4.4,
+        "pass": true
+      },
+      "pitch_range_deg": {
+        "value": 15.18,
+        "pass": false
+      },
+      "roll_range_deg": {
+        "value": 5.77,
+        "pass": true
+      },
+      "head_speed_mean_deg_s": {
+        "value": 14.06,
+        "pass": true
+      },
+      "brow_std_max": {
+        "value": 0.126,
+        "pass": true
+      }
+    },
+    "framing": {
+      "aspect_change": 0.047,
+      "reframed": true
+    },
+    "failed": [
+      "jawOpen_in_pauses",
+      "identity_mean",
+      "identity_min",
+      "identity_drift",
+      "jawOpen_while_singing",
+      "pitch_range_deg"
+    ]
+  },
+  "gates_before_correction": null,
+  "summary": "**Hedra-Character3_calm_10sec.mp4** \u2014 896x1024 @ 25 fps, 250 frames (expected 250), duration error 0.0 ms, H.264/AAC: True, decode errors: 0\n- Soundtrack vs original: lag 0.0 ms, correlation 0.9999, SNR 39.6 dB\n- SyncNet (isolated vocals): offset -1 frames, confidence 7.69, min dist 7.357\n- Jaw vs vocal energy: best lag -80.0 ms (r=0.27); jawOpen singing 0.25 vs pauses 0.226\n- Blinks 6 (36.0/min), brow movement std 0.104/0.126, brow asymmetry 0.114\n- Head: yaw 4.4\u00b0, pitch 15.18\u00b0, roll 5.77\u00b0 range; mean speed 14.06\u00b0/s; max jump 4.8\u00b0\n- Identity (SFace cosine to selfie): mean 0.828, min 0.552, below threshold 0% of frames, drift 0.062\n- Background frame diff 0.553 (p99 1.65), luminance flicker 0.093; face tracked in 100% of frames\n- Needs human judgement: Overall photorealism (does it look like a real filmed person?); Vowel shapes: open 'Ah', rounded 'Ooh', lip closure on M/B/P; Teeth and tongue appearance (flicker, melting, wrong count); Emotional fit of eyes/brows/forehead to the song \u2026",
+  "gates_version": "relaxed 2026-12-03 (yaw 4.5, brows 0.135)"
+}
