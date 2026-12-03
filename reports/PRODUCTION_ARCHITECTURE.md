@@ -62,3 +62,9 @@ job queue ──► generator.generate(provider, selfie_png, vocals_wav, 10 s, s
   (H3 Max: 48 s, $0.50, passes accuracy) is the candidate main generator for a livelier style.
 
 **Update 2026-12-03:** the developer made our own LongCat `calm fast` (text guidance 2.5) the default generator. It is the only option that passed both gates (yaw <= 4.5 deg and brows <= 0.135, as relaxed by the developer). It costs about $0.98 and takes about 7 min per 10 s. For now the main generator is our own GPU path, and no paid fallback passes the calm gate.
+
+**Update 2026-12-03 (evening):** the default is now **calm budget** (`longcat_calm1`). It runs the same settings on one H100 instead of two.
+- **Cost:** $0.82 per 10 s instead of $1.15 at current Modal rates.
+- **Time:** about 9.7 min instead of 7.7 min.
+- **Checks:** the same results within noise.
+- **When to use calm fast:** when speed matters more than cost. Serverless GPUs scale per request, so the per-clip cost holds as volume grows.

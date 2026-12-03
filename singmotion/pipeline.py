@@ -28,7 +28,7 @@ from .media import SR, decode_audio, finalize_video, video_info
 
 OUTPUT_NAMES = {"longcat": "LongCat-Avatar-1.6", "infinitetalk": "InfiniteTalk", "wan22_s2v": "Wan2.2-S2V",
                 "longcat+latentsync": "Hybrid-LongCat+LatentSync", "infinitetalk+latentsync": "Hybrid-InfiniteTalk+LatentSync",
-                "longcat_fast": "LongCat-CalmFast",
+                "longcat_fast": "LongCat-CalmFast", "longcat_calm1": "LongCat-CalmBudget",
                 "wavespeed_longcat16": "WaveSpeed-LongCat16", "wavespeed_longcat15": "WaveSpeed-LongCat15",
                 "hedra_character3": "Hedra-Character3", "fal_h3": "fal-H3Max", "fal_flashtalk": "fal-FlashTalk",
                 "fal_longcat": "fal-LongCat"}
@@ -165,7 +165,7 @@ def run_one(selfie: Path, song: Path, start_s: float, duration: float, style: st
     t_prep = time.time() - t_start
 
     paid = P.is_provider(model)
-    if model == "longcat_fast" and prompt is None and style == "Minimal movement":
+    if model in cloud.CALM_PRESETS and prompt is None and style == "Minimal movement":
         prompt = P.CALM_PROMPT   # default calm generator: reusable calm template (+ calm negative prompt in cloud.py)
     if paid:
         gpu = "provider"

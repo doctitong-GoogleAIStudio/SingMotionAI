@@ -5,3 +5,4 @@
 {"time": "20261203_173942", "function": "gen_longcat_fast", "call_id": "fc-01M8XMC98T5A4YHYWV439ZKBY9", "duration_s": 10}
 {"time": "20261203_175934", "function": "refine_latentsync", "call_id": "fc-01M8XNGN3MNJ3CA93262HN1XVV"}
 {"time": "20261203_180848", "function": "gen_longcat_fast", "call_id": "fc-01M8XP1JCKKC061W7KVP7AS4GR", "duration_s": 10}
+{"time": "20261203_194807", "function": "gen_longcat_calm1", "call_id": "fc-01M8XVQD7E5DYVG87T8439624P", "duration_s": 10}

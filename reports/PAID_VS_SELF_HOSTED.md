@@ -2,7 +2,14 @@
 
 **Status (2026-12-03, 15:45): the bake-off is complete.**
 - **Gates:** after the bake-off, the developer relaxed two calm gates slightly: yaw from 4° to 4.5°, and brow std from 0.12 to 0.135. With these, **one option passes both gates: our own LongCat "calm fast" with text guidance 2.5.** No paid provider passes the calm gate.
-- **Default:** after seeing the results, the developer made it the default (2026-12-03). The app's Generate tab and `cloud.DEFAULT_MODEL` now use `longcat_fast`, with text guidance 2.5, audio guidance 0.55, the reusable calm prompt and negative prompt, the "Minimal movement" style and 10 s.
+- **Default:** after seeing the results, the developer made it the default (2026-12-03), with text guidance 2.5, audio guidance 0.55, the reusable calm prompt and negative prompt, the "Minimal movement" style and 10 s.
+- **Default update (developer, 2026-12-03 evening): "calm budget" (`longcat_calm1`).** It uses the same settings on **one** H100 instead of two (no context parallel).
+  - Tested on "Always on My Mind" from 0:00. Calm fast is shown in brackets.
+  - **Cost:** $0.82 ($1.15 at current Modal rates). **App time:** 9 min 45 s (7 min 39 s). **Peak VRAM:** 69.7 GB (64 GB per GPU).
+  - **Checks:** the same within noise. Lip-sync score 2.90 (2.97), jaw–voice 0.60 (0.59), mouth 0.19 (0.18), yaw 2.1° (2.2°), roll 5.3° (5.2°), likeness 0.91 (0.91).
+  - **Pitch:** 10.17° against calm fast's 9.91°, just over the 10° gate.
+  - **Files:** side by side in `outputs/compare_AlwaysOnMyMind_calmfast_vs_calmbudget.mp4`.
+  - Calm fast stays available as the faster option.
 - **Spend:** $4.85 of the $8 cap for this phase.
 - **Singing lip-sync rule (developer, 2026-12-03):** SyncNet confidence now also passes at ≥ 2.5 when the jaw follows the vocals (jaw–vocal correlation ≥ 0.4). The plain ≥ 5.0 rule still applies otherwise, and the offset limit (≤ 1 frame) is unchanged.
   - **Why:** SyncNet is trained on speech, and soft singing scores low even when the lips follow the voice.

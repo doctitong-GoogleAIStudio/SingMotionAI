@@ -339,6 +339,19 @@ def gen_longcat_fast(image_png: bytes, audio_wav: bytes, prompt: str, num_segmen
     return _longcat(image_png, audio_wav, prompt, num_segments, resolution, True, text_cfg, audio_cfg,
                     negative_prompt, nproc=2, fa3=fa3)
 
+
+@app.function(image=longcat_fast_image, **{**GPU_FUNC, "gpu": "H100"})
+def gen_longcat_calm1(image_png: bytes, audio_wav: bytes, prompt: str, num_segments: int,
+                      text_cfg: float | None = 2.5, audio_cfg: float | None = 0.55, negative_prompt: str | None = None,
+                      resolution: str = "480p", fa3: bool = True) -> dict:
+    """"Calm budget", the DEFAULT generator (developer, 2026-12-03): the calm-fast settings on ONE H100 (no context
+    parallel). The model load is paid on one GPU instead of two; denoising takes ~2x as long on half the GPUs, so the
+    cost per clip drops. Measured on the 10 s test: $0.82 vs $1.15, 9.7 vs 7.7 min app time, peak 69.7 GB VRAM,
+    and the same gate results within noise as calm fast."""
+    return _longcat(image_png, audio_wav, prompt, num_segments, resolution, True, text_cfg, audio_cfg,
+                    negative_prompt, nproc=1, fa3=fa3)
+
+
 @app.function(image=infinitetalk_image, **GPU_FUNC)
 def gen_infinitetalk(image_png: bytes, audio_wav: bytes, prompt: str, size: str = "infinitetalk-720",
                      sample_steps: int = 40, text_cfg: float = 5.0, audio_cfg: float = 4.0) -> dict:

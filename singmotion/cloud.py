@@ -20,10 +20,10 @@ from .config import (CLOUD_ENABLED, MAX_JOB_COST_USD, MODAL_APP_NAME, PHASE, PHA
                      TOTAL_BUDGET_USD)
 
 # Modal GPU prices (USD per GPU-second) from `modal billing rates` on 2026-12-03: H100 $4.29/h, H200 $4.99/h,
-# L40S $1.99/h (A100-80GB not listed there; $2.50/h list price).
+# L40S $1.99/h, A100-80GB $2.69/h.
 # CPU and RAM are billed on top: Modal's bill for 2026-12-02..03 had CPU + memory = 20.4 % of the GPU cost, so we
 # add 21 % (it was 12 %, and the old GPU prices were ~9 % low: the log under-counted Modal by $9.09; see reconcile).
-GPU_USD_PER_S = {"H100": 4.29 / 3600, "A100-80GB": 2.50 / 3600, "L40S": 1.99 / 3600,
+GPU_USD_PER_S = {"H100": 4.29 / 3600, "A100-80GB": 2.69 / 3600, "L40S": 1.99 / 3600,
                  "H200": 4.99 / 3600,   # H200 (141 GB): needed for LongCat with guidance at 720p
                  "H100:2": 2 * 4.29 / 3600}   # two H100s in one container (LongCat context parallel, "calm fast")
 CPU_RAM_OVERHEAD = 1.21
@@ -86,20 +86,33 @@ MODELS: dict[str, ModelSpec] = {
     # "calm fast" preset (SingMotion_Calm_Paid_Service_Prompt.md, step 4): 480p, 2 x H100 context parallel,
     # FlashAttention 3, calm guidance v2. Projection until measured: ~3 min load + 3 segments x 8 steps x ~9 s.
     "longcat_fast": ModelSpec(
-        "longcat_fast", "LongCat-Video-Avatar 1.6 · calm fast — DEFAULT (own GPU, 2xH100, 480p, FA3, ~$0.98 per 10 s)", "MIT (code + weights)", 25,
+        "longcat_fast", "LongCat-Video-Avatar 1.6 · calm fast (own GPU, 2xH100, 480p, FA3, ~$1.15 per 10 s, ~7.5 min)", "MIT (code + weights)", 25,
         gen_seconds=lambda d: (93 + 80 * (_longcat_segments(d) - 1)) / 25 + 0.2,
         projected_s=lambda d, q: 180 + _longcat_segments(d) * 8 * 9,
         gpu="H100:2",
         notes="Default generator (developer, 2026-12-03): the only bake-off option that passed both gates. Calm "
               "guidance text 2.5 / audio 0.55 with the calm negative prompt, 480p on two H100s, context parallel 2, "
               "FlashAttention 3."),
+    # "calm budget" trial (2026-12-03): the calm-fast settings on one H100. Projection until measured: ~150 s load
+    # + 3 segments x 8 steps x ~17 s (twice the 2-GPU step time) + ~30 s start/transfer.
+    "longcat_calm1": ModelSpec(
+        "longcat_calm1", "LongCat-Video-Avatar 1.6 · calm budget — DEFAULT (own GPU, 1xH100, 480p, FA3, ~$0.82 per 10 s, ~10 min)",
+        "MIT (code + weights)", 25,
+        gen_seconds=lambda d: (93 + 80 * (_longcat_segments(d) - 1)) / 25 + 0.2,
+        projected_s=lambda d, q: 180 + _longcat_segments(d) * 8 * 17,
+        gpu="H100",
+        notes="Same model, guidance, prompts and FA3 as calm fast, without context parallel: cheaper, slower."),
 }
+# calm presets: fixed GPU and 480p, the UI's GPU and quality pickers do not apply
+CALM_PRESETS = {"longcat_fast": "gen_longcat_fast", "longcat_calm1": "gen_longcat_calm1"}
 # Calm guidance v2, approved by the developer (scripts/selfie_calm.py)
 CALM_V2 = {"text_cfg": 2.0, "audio_cfg": 0.55}
 # Default calm-fast guidance: text 2.5 was the only bake-off option that passed both gates (2026-12-03; developer
 # made it the default). The stronger text guidance pushes harder against the negative prompt (head and brow motion).
 CALM_FAST = {"text_cfg": 2.5, "audio_cfg": 0.55}
-DEFAULT_MODEL = "longcat_fast"
+# Default generator: calm budget (developer, 2026-12-03, after the single-H100 test: same checks within noise as
+# calm fast, $0.82 vs $1.15 per 10 s, 9.7 vs 7.7 min). Calm fast stays available as the faster option.
+DEFAULT_MODEL = "longcat_calm1"
 HYBRIDS = {"longcat+latentsync": ("longcat", "LatentSync-1.6 lip refinement (ByteDance, OpenRAIL++)"),
            "infinitetalk+latentsync": ("infinitetalk", "LatentSync-1.6 lip refinement (ByteDance, OpenRAIL++)")}
 MODEL_CHOICES = {**{k: v.label for k, v in MODELS.items()},
@@ -126,8 +139,8 @@ def estimate(model: str, duration: float, quality: str, gpu: str | None = None) 
         return providers.estimate(model, duration)
     base = HYBRIDS.get(model, (model,))[0]
     spec = MODELS[base]
-    gpu = spec.gpu if ":" in spec.gpu else (gpu or spec.gpu)   # multi-GPU presets ignore the single-GPU picker
-    if base == "longcat_fast":
+    gpu = spec.gpu if ":" in spec.gpu or base in CALM_PRESETS else (gpu or spec.gpu)   # presets ignore the picker
+    if base in CALM_PRESETS:
         quality = "Draft (480p)"   # always 480p
     meas = _measured(model, quality, gpu)
     if meas:
@@ -226,18 +239,18 @@ def generate(model: str, ref_png: Path, cond_wav: Path, style: str, duration: fl
     `prompt` (optional) replaces the style prompt, e.g. for a re-staged scene."""
     base = HYBRIDS.get(model, (model,))[0]
     spec = MODELS[base]
-    gpu = gpu or spec.gpu
+    gpu = spec.gpu if base in CALM_PRESETS else (gpu or spec.gpu)
     img, wav = ref_png.read_bytes(), cond_wav.read_bytes()
     prompt = prompt or STYLE_PROMPTS[style]
     t0 = time.time()
-    if base == "longcat_fast":
+    if base in CALM_PRESETS:
         from .providers import CALM_NEGATIVE
         opts = {**CALM_FAST, "negative_prompt": CALM_NEGATIVE, **(gen_opts or {})}
         # spawn + get: the job keeps running on Modal even if this client exits; its call id is saved so the
         # result can still be fetched (modal.FunctionCall.from_id(id).get())
-        call = _fn("gen_longcat_fast").spawn(img, wav, prompt, _longcat_segments(duration), **opts)
+        call = _fn(CALM_PRESETS[base]).spawn(img, wav, prompt, _longcat_segments(duration), **opts)
         with (REPORTS / "pending_calls.jsonl").open("a") as f:
-            f.write(json.dumps({"time": time.strftime("%Y%m%d_%H%M%S"), "function": "gen_longcat_fast",
+            f.write(json.dumps({"time": time.strftime("%Y%m%d_%H%M%S"), "function": CALM_PRESETS[base],
                                 "call_id": call.object_id, "duration_s": duration}) + "\n")
         res = _wait_call(call, deadline_s=30 * 60)
     elif base == "longcat":

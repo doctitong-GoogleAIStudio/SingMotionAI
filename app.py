@@ -173,7 +173,7 @@ def generate(selfie, song, start, dur_choice, style, model, quality, gpu, autoco
         for m in models:
             for d in _durs(dur_choice):
                 log(f"=== {ALL_MODELS[m]} · {d} s · {quality} · {style} ===")
-                r = run_one(sp, gp, float(start), d, style, m, quality, None if providers.is_provider(m) or m == "longcat_fast"
+                r = run_one(sp, gp, float(start), d, style, m, quality, None if providers.is_provider(m) or m in cloud.CALM_PRESETS
                             else gpu, bool(autocorrect), log=log, developer=DEVELOPER)
                 outs[d] = str(r["output"])
                 summaries.append(r["summary"] + (f"\n- Sync correction: {r['correction']['reason']}" if r["correction"] else ""))
@@ -287,7 +287,7 @@ def build_ui() -> gr.Blocks:
                 style = gr.Radio(STYLES, value="Minimal movement", label="Performance style (Minimal = calm)")
                 model = gr.Dropdown([(v, k) for k, v in ALL_MODELS.items()], value=cloud.DEFAULT_MODEL,
                                     label="AI model (own cloud GPU, or paid provider with price per clip)")
-                quality = gr.Dropdown(cloud.QUALITIES, value="Draft (480p)", label="Quality (calm fast is always 480p)")
+                quality = gr.Dropdown(cloud.QUALITIES, value="Draft (480p)", label="Quality (calm budget and calm fast are always 480p)")
                 gpu = gr.Dropdown(list(cloud.GPU_USD_PER_S), value="H100", label="Cloud GPU")
                 autoc = gr.Checkbox(True, label="Correct measured AV offset (keeps uncorrected copy)")
             cost = gr.Markdown(cost_md(cloud.DEFAULT_MODEL, "10 seconds", "Draft (480p)", "H100"))
