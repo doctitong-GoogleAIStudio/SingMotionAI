@@ -84,6 +84,68 @@ def prepare(selfie: Path, song: Path, start_s: float, duration: float, model: st
     return {"selfie": rep, "segment": seg, "gen_len": gen_len}
 
 
+def sync_shift_candidates(report: dict) -> tuple[list[int], str]:
+    """Video shifts (frames; > 0 drops leading frames) worth trying, and why. Audio never moves.
+    - SyncNet offset >= 2 frames (fails the <= 1 gate): try 1..|offset| frames in SyncNet's direction. On 2026-12-03
+      two calm-fast videos came out at SyncNet -2 while the jaw-lag gain was < 0.05, so the old jaw-only trigger did
+      nothing and both were fixed by hand (+1 was best: +2 reached 0 but broke a calm gate).
+    - Otherwise the jaw-vs-vocal lag rule: lag clearly better than zero lag (+0.05 corr) and SyncNet not at 0; use
+      SyncNet's offset when it agrees in direction (jaw said 4, SyncNet 2, and shifting 4 overshot)."""
+    lv, sn = report.get("lip_vs_vocals") or {}, report.get("syncnet_vocals") or {}
+    so = sn.get("av_offset_frames_25fps") or 0
+    if abs(so) >= 2:
+        sign = -1 if so > 0 else 1
+        return [sign * k for k in range(1, min(abs(so), 4) + 1)], f"SyncNet offset {so} frames"
+    lag = lv.get("best_lag_frames") or 0
+    gain = (lv.get("corr_at_best_lag") or 0) - (lv.get("corr_at_zero_lag") or 0)
+    if lag and abs(lag) <= 4 and gain >= 0.05 and abs(so) >= 1:
+        if so and (so > 0) == (lag > 0):
+            lag = so
+        return [-lag], f"jaw/vocal lag {lag} frames (+{gain:.2f} corr), SyncNet offset {so}"
+    return [], ""
+
+
+def _sync_rank(g: dict, report: dict) -> tuple:
+    so = (report.get("syncnet_vocals") or {}).get("av_offset_frames_25fps")
+    off = 99 if so is None else abs(so)   # 0 is the best offset, not a missing one
+    return (g["accuracy_pass"], g["calm_pass"], -len(g["failed"]), -off)
+
+
+def correct_sync(raw: Path, out: Path, job_dir: Path, emb, duration: float, fps: float, report: dict,
+                 selfie_fr: dict, run_syncnet: bool = True, log=print) -> tuple[dict, dict | None]:
+    """Try the candidate shifts, keep the best by the gates (accuracy, then calm, then fewest failed gates, then the
+    smallest SyncNet offset), and only if it beats the uncorrected video. The uncorrected video and its assessment
+    are kept as <stem>_uncorrected. Returns (report of the kept video, correction record or None)."""
+    shifts, reason = sync_shift_candidates(report)
+    if not shifts:
+        return report, None
+    best = (_sync_rank(A.gates(report, selfie_fr), report), 0, None, report)
+    for sh in shifts:
+        trial = job_dir / f"sync_trial_{sh:+d}.mp4"
+        finalize_video(raw, job_dir / "final_soundtrack.wav", trial, duration, fps=fps, shift_frames=sh, pad_end=True)
+        rep = A.assess(trial, job_dir, emb, duration, run_syncnet=run_syncnet)
+        g = A.gates(rep, selfie_fr)
+        log(f"Sync trial {sh:+d} frames: SyncNet offset {(rep.get('syncnet_vocals') or {}).get('av_offset_frames_25fps')}"
+            f", failed gates {g['failed']}")
+        if _sync_rank(g, rep) > best[0]:
+            best = (_sync_rank(g, rep), sh, trial, rep)
+    _, sh, trial, rep = best
+    if trial is None:
+        log("No sync shift beat the uncorrected video; kept it unchanged.")
+        return report, None
+    unc = out.with_name(out.stem + "_uncorrected.mp4")
+    shutil.move(out, unc)
+    a_json = job_dir / f"assessment_{out.stem}.json"   # keep the before-correction assessment under its own name
+    if a_json.exists():
+        a_json.replace(job_dir / f"assessment_{unc.stem}.json")
+    shutil.copy2(trial, out)
+    rep = {**rep, "video": out.name}
+    a_json.write_text(json.dumps(rep, indent=2, default=A._json))
+    log(f"Applied measured sync correction of {sh:+d} frames (uncorrected copy kept).")
+    return rep, {"applied_shift_frames": sh, "reason": reason, "tried": shifts, "uncorrected_file": unc.name,
+                 "before": A.summary_markdown(report), "after": A.summary_markdown(rep)}
+
+
 def run_one(selfie: Path, song: Path, start_s: float, duration: float, style: str, model: str, quality: str,
             gpu: str | None = None, auto_correct_sync: bool = True, run_syncnet: bool = True, log=print,
             prompt: str | None = None, output_name: str | None = None, identity_ref: Path | None = None,
@@ -164,29 +226,9 @@ def run_one(selfie: Path, song: Path, start_s: float, duration: float, style: st
     report = A.assess(out, job_dir, emb, duration, run_syncnet=run_syncnet)
 
     correction = None
-    lv, sn = report.get("lip_vs_vocals", {}), report.get("syncnet_vocals", {})
-    lag = lv.get("best_lag_frames", 0)
-    gain = (lv.get("corr_at_best_lag") or 0) - (lv.get("corr_at_zero_lag") or 0)
-    if auto_correct_sync and lag and abs(lag) <= 4 and gain >= 0.05 and abs(sn.get("av_offset_frames_25fps", 0)) >= 1:
-        # mouth trails sound by `lag` frames -> drop `lag` leading frames (video earlier); audio never moves.
-        # When SyncNet agrees on the direction, use its offset: on the calm-fast run the jaw lag said 4 frames,
-        # SyncNet said 2, and shifting 4 overshot to SyncNet +2 while shifting 2 gave 0 (2026-12-03).
-        so = sn.get("av_offset_frames_25fps", 0)
-        if so and (so > 0) == (lag > 0) and abs(so) <= 4:
-            lag = so
-        unc = out.with_name(out.stem + "_uncorrected.mp4")
-        shutil.move(out, unc)
-        a_json = job_dir / f"assessment_{out.stem}.json"   # keep the before-correction assessment under its own name
-        if a_json.exists():
-            a_json.replace(job_dir / f"assessment_{unc.stem}.json")
-        finalize_video(raw, job_dir / "final_soundtrack.wav", out, duration, fps=raw_info["fps"], shift_frames=-lag,
-                       pad_end=True)
-        report_unc = report
-        report = A.assess(out, job_dir, emb, duration, run_syncnet=run_syncnet)
-        correction = {"applied_shift_frames": -lag, "reason": f"jaw/vocal lag {lag} frames (+{gain:.2f} corr), "
-                      f"SyncNet offset {sn.get('av_offset_frames_25fps')}", "uncorrected_file": unc.name,
-                      "before": A.summary_markdown(report_unc), "after": A.summary_markdown(report)}
-        log(f"Applied measured sync correction of {-lag} frames (uncorrected copy kept).")
+    if auto_correct_sync:
+        report, correction = correct_sync(raw, out, job_dir, emb, duration, raw_info["fps"], report,
+                                          A.selfie_framing(identity_ref or selfie), run_syncnet=run_syncnet, log=log)
 
     total = time.time() - t_start
     usd = (res.get("usd_billed_reported") if isinstance(res.get("usd_billed_reported"), (int, float)) else None)
