@@ -29,6 +29,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
+import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.textfield.TextInputEditText
@@ -48,8 +49,17 @@ import kotlin.math.roundToInt
 
 class MainActivity : AppCompatActivity() {
 
-    private val api by lazy { Api(BuildConfig.API_URL, BuildConfig.API_TOKEN) }
     private val prefs by lazy { getSharedPreferences("singmotion", MODE_PRIVATE) }
+    private val api by lazy { Api(BuildConfig.API_URL) { account.token } }
+    private lateinit var account: AccountUi
+
+    private lateinit var signInCard: View
+    private lateinit var signInText: TextView
+    private lateinit var accountBar: View
+    private lateinit var accountText: TextView
+    private lateinit var getVideos: MaterialButton
+    private lateinit var consentPhoto: MaterialCheckBox
+    private lateinit var consentSong: MaterialCheckBox
 
     private lateinit var form: View
     private lateinit var reset: MaterialButton
@@ -133,6 +143,15 @@ class MainActivity : AppCompatActivity() {
             v.setPadding(b.left, b.top, b.right, b.bottom)
             insets
         }
+        account = AccountUi(this, api, prefs, onChanged = { refreshStatus() }, onSignedOut = { showSignIn() },
+            showError = { showError(it) })
+        signInCard = findViewById(R.id.signInCard)
+        signInText = findViewById(R.id.signInText)
+        accountBar = findViewById(R.id.accountBar)
+        accountText = findViewById(R.id.accountText)
+        getVideos = findViewById(R.id.getVideos)
+        consentPhoto = findViewById(R.id.consentPhoto)
+        consentSong = findViewById(R.id.consentSong)
         form = findViewById(R.id.form)
         reset = findViewById(R.id.reset)
         photoPreview = findViewById(R.id.photoPreview)
@@ -151,6 +170,13 @@ class MainActivity : AppCompatActivity() {
         resultInfo = findViewById(R.id.resultInfo)
         error = findViewById(R.id.error)
 
+        findViewById<MaterialButton>(R.id.signIn).setOnClickListener { hideError(); account.signIn() }
+        getVideos.setOnClickListener { account.plans() }
+        findViewById<MaterialButton>(R.id.accountMenu).setOnClickListener {
+            account.menu(it, prefs.getString("job_id", null) ?: prefs.getString("last_job_id", null))
+        }
+        consentPhoto.setOnCheckedChangeListener { _, _ -> updateGenerateButton() }
+        consentSong.setOnCheckedChangeListener { _, _ -> updateGenerateButton() }
         findViewById<MaterialButton>(R.id.takeSelfie).setOnClickListener { openCamera() }
         reset.setOnClickListener { if (prefs.getString("job_id", null) != null) confirmCancel() else startOver() }
         findViewById<MaterialButton>(R.id.choosePhoto).setOnClickListener {
@@ -174,6 +200,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (!account.signedIn) return showSignIn()
+        showAccountBar()
+        account.syncPurchases()
         val pending = prefs.getString("job_id", null)
         val last = prefs.getString("last_video", null)?.let(::File)?.takeIf { it.exists() }
         when {
@@ -189,6 +218,69 @@ class MainActivity : AppCompatActivity() {
         tickJob?.cancel()
     }
 
+    override fun onDestroy() {
+        super.onDestroy()
+        account.close()
+    }
+
+    // ------------------------------------------------------------------ account
+
+    /** Customers who are not signed in see only the sign-in card. */
+    private fun showSignIn() {
+        pollJob?.cancel()
+        tickJob?.cancel()
+        video.stopPlayback()
+        status = null
+        signInCard.visibility = View.VISIBLE
+        accountBar.visibility = View.GONE
+        form.visibility = View.GONE
+        progressCard.visibility = View.GONE
+        resultBox.visibility = View.GONE
+        reset.visibility = View.GONE
+        lifecycleScope.launch {
+            val cfg = account.loadConfig()
+            signInText.text = when {
+                cfg == null -> getString(R.string.sign_in_text) + "\n\nNo connection to the cloud right now."
+                !cfg.optBoolean("sign_in_enabled") -> "Sign-in opens soon. Please check back later."
+                else -> getString(R.string.sign_in_text)
+            }
+        }
+    }
+
+    private fun showAccountBar() {
+        signInCard.visibility = View.GONE
+        accountBar.visibility = View.VISIBLE
+        reset.visibility = View.VISIBLE
+        getVideos.visibility = if (account.owner) View.GONE else View.VISIBLE
+        if (account.owner) accountText.text = "Developer account"
+        else if (accountText.text.isNullOrBlank()) accountText.text = prefs.getString("email", "").orEmpty()
+    }
+
+    /** "Plus plan: 4 of 6 videos left this month (renews 8 Jan) + 2 extra" */
+    private fun videosText(v: JSONObject): String = buildString {
+        val email = prefs.getString("email", "").orEmpty()
+        if (email.isNotBlank()) append(email).append("\n")
+        val extra = v.optInt("extra")
+        if (!v.isNull("plan")) {
+            append("${v.optString("plan_name")} plan: ${v.optInt("plan_left")} of ${v.optInt("allowance")} videos left")
+            if (!v.isNull("period_end")) {
+                val end = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM)
+                    .format(java.util.Date((v.getDouble("period_end") * 1000).toLong()))
+                append(" (renews $end)")
+            }
+            if (extra > 0) append(" + $extra extra")
+        } else {
+            append(if (extra > 0) "$extra extra video${if (extra == 1) "" else "s"} left" else "No plan yet: tap Get videos")
+        }
+    }
+
+    /** The session expired or was signed out elsewhere: back to the sign-in card. */
+    private fun sessionEnded() {
+        prefs.edit { remove("session"); remove("account_ref") }
+        showSignIn()
+        showError("Please sign in again.")
+    }
+
     // ------------------------------------------------------------------ form
 
     private fun showForm() {
@@ -200,24 +292,49 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshStatus() {
+        if (!account.signedIn) return showSignIn()
+        showAccountBar()
         budget.text = getString(R.string.checking)
         lifecycleScope.launch {
             try {
+                if (!account.owner) {
+                    val me = withContext(Dispatchers.IO) { api.me() }
+                    me.optJSONObject("videos")?.let { accountText.text = videosText(it) }
+                    if (!me.optBoolean("terms_ok")) account.askTerms()
+                }
                 val s = withContext(Dispatchers.IO) { api.status() }
                 status = s
-                budget.text = if (!s.optBoolean("ok")) {
-                    "The cloud cannot check the spend right now (${s.optString("error")}). Try again later."
-                } else buildString {
-                    append(String.format(Locale.US, "Each video costs about $%.2f and takes about %d min.\n",
-                        s.getDouble("video_usd"), (s.getDouble("video_seconds") / 60).roundToInt()))
-                    append(String.format(Locale.US, "Budget left this month: $%.2f of $%.2f",
-                        s.getDouble("left_usd"), s.getDouble("budget_usd")))
-                    val n = s.getInt("videos_left")
-                    append(if (n > 0) " (about $n video${if (n == 1) "" else "s"})."
-                           else ". That is not enough for a video. It renews on the 1st, or raise the Modal usage " +
-                                "limit and the budget in the PC's .env, then start the PC app once.")
-                    if (s.optBoolean("busy")) append("\nAnother video is being made right now.")
+                val minutes = (s.optDouble("video_seconds", 600.0) / 60).roundToInt()
+                budget.text = when {
+                    !s.optBoolean("ok") && account.owner ->
+                        "The cloud cannot check the spend right now (${s.optString("error")}). Try again later."
+                    !s.optBoolean("ok") -> "SingMotion AI cannot take new videos right now. Please try again later."
+                    account.owner -> buildString {
+                        append(String.format(Locale.US, "Each video costs about $%.2f and takes about %d min.\n",
+                            s.getDouble("video_usd"), minutes))
+                        append(String.format(Locale.US, "Budget left this month: $%.2f of $%.2f",
+                            s.getDouble("left_usd"), s.getDouble("budget_usd")))
+                        val n = s.getInt("videos_left")
+                        append(if (n > 0) " (about $n video${if (n == 1) "" else "s"})."
+                               else ". That is not enough for a video. It renews on the 1st, or raise the Modal usage " +
+                                    "limit and the budget in the PC's .env, then start the PC app once.")
+                        if (s.optBoolean("busy")) append("\nA video is being made right now.")
+                    }
+                    else -> buildString {
+                        val v = s.optJSONObject("videos")
+                        v?.let { accountText.text = videosText(it) }
+                        val left = v?.optInt("left") ?: 0
+                        append("Each video takes about $minutes min in the cloud and gets a small \"AI-generated\" label.")
+                        if (left <= 0) append("\nYou have no videos left. Tap Get videos to choose a plan.")
+                        if (!s.optBoolean("service_available", true))
+                            append("\nSingMotion AI is very busy right now. Please try again in a few minutes.")
+                        if (s.optBoolean("busy")) append("\nYour previous video is still being made.")
+                    }
                 }
+            } catch (e: Api.HttpError) {
+                status = null
+                if (e.code == 401 && !account.owner) return@launch sessionEnded()
+                budget.text = friendly(e)
             } catch (e: IOException) {
                 status = null
                 budget.text = friendly(e)
@@ -228,8 +345,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateGenerateButton() {
         val s = status
-        generate.isEnabled = !busyUploading && photoUri != null && songUri != null && s != null &&
-            s.optBoolean("ok") && s.optInt("videos_left") > 0 && !s.optBoolean("busy")
+        val canMake = s != null && s.optBoolean("ok") && !s.optBoolean("busy") && if (account.owner) {
+            s.optInt("videos_left") > 0
+        } else {
+            s.optBoolean("service_available", true) && (s.optJSONObject("videos")?.optInt("left") ?: 0) > 0
+        }
+        generate.isEnabled = !busyUploading && photoUri != null && songUri != null && canMake &&
+            consentPhoto.isChecked && consentSong.isChecked
     }
 
     private fun lengthSeconds() = if (lengthGroup.checkedButtonId == R.id.len6) 6 else 10
@@ -256,11 +378,18 @@ class MainActivity : AppCompatActivity() {
             if (start + len > total + 0.05) return showError("The song is only ${clock(total)} long: start at ${clock(max(0.0, total - len))} or earlier.")
         }
         val s = status ?: return
+        val minutes = (s.optDouble("video_seconds", 600.0) / 60).roundToInt()
+        val message = if (account.owner) String.format(Locale.US,
+            "This uses about $%.2f of the cloud budget ($%.2f left) and takes about %d minutes.",
+            s.getDouble("video_usd") * len / 10.0, s.getDouble("left_usd"), minutes)
+        else {
+            val left = s.optJSONObject("videos")?.optInt("left") ?: 0
+            "This uses 1 of your $left video${if (left == 1) "" else "s"} and takes about $minutes minutes. " +
+                "If the video cannot be made, you get the video back."
+        }
         MaterialAlertDialogBuilder(this)
             .setTitle("Make a $len-second video?")
-            .setMessage(String.format(Locale.US,
-                "This uses about $%.2f of the cloud budget ($%.2f left) and takes about %d minutes.",
-                s.getDouble("video_usd") * len / 10.0, s.getDouble("left_usd"), (s.getDouble("video_seconds") / 60).roundToInt()))
+            .setMessage(message)
             .setPositiveButton("Make it") { _, _ -> upload(start, len) }
             .setNegativeButton("Cancel", null)
             .show()
@@ -296,7 +425,9 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 val id = res.getString("id")
-                prefs.edit { putString("job_id", id); putFloat("job_estimate_s", res.optDouble("estimate_seconds", 600.0).toFloat()) }
+                consentPhoto.isChecked = false   // consent is given again for each video
+                consentSong.isChecked = false
+                prefs.edit { putString("job_id", id); putString("last_job_id", id); putFloat("job_estimate_s", res.optDouble("estimate_seconds", 600.0).toFloat()) }
                 busyUploading = false
                 startPolling(id)
             } catch (e: Exception) {
@@ -347,7 +478,8 @@ class MainActivity : AppCompatActivity() {
                             tickJob?.cancel()
                             prefs.edit { remove("job_id") }
                             showForm()
-                            showError("The video could not be made: ${j.optString("error")}\nNothing was saved; you can try again.")
+                            showError("The video could not be made: ${j.optString("error")}\nNothing was saved; you can try again." +
+                                if (account.owner) "" else " The video was given back to you.")
                             refreshStatus()
                             return@launch
                         }
@@ -356,6 +488,7 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                 } catch (e: Api.HttpError) {
+                    if (e.code == 401 && !account.owner) { tickJob?.cancel(); return@launch sessionEnded() }
                     if (e.code == 404) {
                         tickJob?.cancel()
                         prefs.edit { remove("job_id") }
@@ -393,7 +526,7 @@ class MainActivity : AppCompatActivity() {
         }
         val info = buildString {
             append("Made in ${clock(j.optDouble("seconds_total", j.optDouble("elapsed_s", 0.0)))}")
-            if (!j.isNull("usd")) append(String.format(Locale.US, "  ·  cost about $%.2f", j.optDouble("usd")))
+            if (account.owner && !j.isNull("usd")) append(String.format(Locale.US, "  ·  cost about $%.2f", j.optDouble("usd")))
             fun check(key: String) = if (j.isNull(key)) "not checked" else if (j.optBoolean(key)) "passed" else "not passed"
             append("\nLip-sync check: ${check("accuracy_pass")}  ·  Calm check: ${check("calm_pass")}")
         }
@@ -483,6 +616,8 @@ class MainActivity : AppCompatActivity() {
         songNameView.text = getString(R.string.no_song)
         startTime.setText("0:00")
         lengthGroup.check(R.id.len10)
+        consentPhoto.isChecked = false
+        consentSong.isChecked = false
         hideError()
         File(cacheDir, "camera").listFiles()?.forEach { it.delete() }
         prefs.edit { remove("last_video"); remove("last_info") }
@@ -568,7 +703,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun friendly(e: IOException): String = when {
-        e is Api.HttpError && e.code == 401 -> "The app key was not accepted by the cloud. Rebuild the app with the current key."
+        e is Api.HttpError && e.code == 401 && account.owner ->
+            "The app key was not accepted by the cloud. Rebuild the app with the current key."
+        e is Api.HttpError && e.code == 401 -> "Please sign in again."
         e is Api.HttpError -> e.message ?: "Cloud error ${e.code}"
         else -> "No connection to the cloud. Check the internet and try again."
     }

@@ -15,7 +15,21 @@ section at the end of `singmotion/modal_app.py`.
 - Progress with an elapsed timer and the estimated time left. You can close the app: the video keeps being made,
   and the app picks it up again when opened.
 - Plays the result; Save to Gallery (Movies/SingMotion AI) and Share. After the download the cloud copy is deleted.
-- Permissions: internet only.
+- Permissions: internet, plus Google Play Billing's own (billing, network state).
+
+## Two kinds of build
+- **Developer build** (`assembleRelease`, with `apiToken` in `server.properties`): your **owner** account. No
+  sign-in; it shows the monthly cloud budget, and an Account menu with Report a problem and the policies.
+- **Store build** (`bundleRelease -Pstore` for Google Play, or `assembleRelease -Pstore`): no key inside. Customers
+  sign in with Google, accept the terms (18+), and use the videos of their plan:
+  - Account bar: plan, videos left, renewal date, extra videos; **Get videos** opens the plans (prices from Google
+    Play) or, before the app is on Play, lists them.
+  - Account menu: Report a problem, Privacy policy, Terms of service (built into the app from `docs/`), Manage
+    subscription (Google Play), Sign out, Delete my account.
+  - Two consent boxes (the person in the photo agreed; the right to use the song) must be ticked for every video.
+  - Every video gets a visible "AI-generated" label. A failed video, or one cancelled before the GPU starts, is
+    given back.
+  Sign-in and purchases switch on from the server once they are set up: see `docs/PLAY_SETUP.md`.
 
 ## Build
 1. `android/server.properties` (git-ignored):
@@ -29,7 +43,7 @@ section at the end of `singmotion/modal_app.py`.
    ```powershell
    $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"; cd android; .\gradlew.bat assembleRelease
    ```
-   Output: `app/build/outputs/apk/release/app-release.apk`.
+   Output: `app/build/outputs/apk/release/app-release.apk`. Add `-Pstore` for a store build without the key.
 
 ## The app key
 The key is built into the APK, so anyone who has the APK file can use your cloud budget. Share the APK only with

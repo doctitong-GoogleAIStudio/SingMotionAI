@@ -154,6 +154,28 @@ def finalize_video(gen_video: str | Path, soundtrack_wav: str | Path, out_path: 
     return out_path
 
 
+_LABEL_FONTS = ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "C:/Windows/Fonts/arial.ttf",
+                "/System/Library/Fonts/Supplemental/Arial.ttf")
+
+
+def burn_label(video: str | Path, text: str = "AI-generated") -> Path:
+    """Burns a small, always-visible label into the bottom-right corner (phone app videos), so the video is marked
+    as AI-made even when shared without its caption or metadata. Audio is copied unchanged; the video is
+    re-encoded with the same settings as finalize_video."""
+    video = Path(video)
+    tmp = video.with_name(video.stem + ".label.mp4")
+    font = next((p for p in _LABEL_FONTS if Path(p).exists()), None)
+    font_opt = "fontfile='" + font.replace("\\", "/").replace(":", "\\:") + "':" if font else ""
+    vf = (f"drawtext={font_opt}text='{text}':fontcolor=white@0.9:fontsize=max(14\\,h/30):"
+          "box=1:boxcolor=black@0.4:boxborderw=6:x=w-tw-14:y=h-th-14,format=yuv420p")
+    run([FFMPEG, "-y", "-v", "error", "-i", str(video), "-map", "0:v:0", "-map", "0:a?", "-vf", vf,
+         "-c:v", "libx264", "-preset", "slow", "-crf", "16", "-profile:v", "high", "-c:a", "copy",
+         "-movflags", "+faststart",
+         "-metadata", "comment=AI-generated video made with SingMotion AI. Not real footage.", str(tmp)])
+    tmp.replace(video)
+    return video
+
+
 def wav_to_m4a_preview(wav: str | Path, out: str | Path) -> Path:
     run([FFMPEG, "-y", "-v", "error", "-i", str(wav), "-c:a", "aac", "-b:a", "192k", str(out)])
     return Path(out)

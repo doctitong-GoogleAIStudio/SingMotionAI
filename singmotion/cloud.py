@@ -415,8 +415,61 @@ def sync_api_secret() -> dict:
     for k, v in vals.items():
         if k != "SINGMOTION_API_TOKEN":
             cfg[k] = str(v)
+    # public settings for customers (not secrets): Google sign-in client id, policy links, contact, capacity
+    for k in ("SINGMOTION_GOOGLE_WEB_CLIENT_ID", "SINGMOTION_PRIVACY_URL", "SINGMOTION_TERMS_URL",
+              "SINGMOTION_CONTACT_EMAIL", "SINGMOTION_MAX_CONCURRENT_JOBS"):
+        if env.get(k):
+            cfg[k] = env[k].strip()
+        else:
+            cfg.pop(k, None)
     return {"secret": "singmotion-api", "budget_usd": TOTAL_BUDGET_USD, "max_job_cost_usd": MAX_JOB_COST_USD,
             "provider_spent_usd": provider}
+
+
+def set_play_key(json_path: str | None) -> dict:
+    """Stores the Google Play service-account key (JSON file from Google Cloud) in the Modal secret "singmotion-play",
+    which switches purchases on in the phone API. Without a path: an empty secret (purchases off)."""
+    import os
+    import subprocess
+    import sys
+    import tempfile
+    js = ""
+    if json_path:
+        data = json.loads(Path(json_path).read_text(encoding="utf-8"))
+        if data.get("type") != "service_account":
+            raise SystemExit("That file is not a Google service-account key (type must be service_account).")
+        js = json.dumps(data, separators=(",", ":"))
+    with tempfile.TemporaryDirectory() as d:
+        p = Path(d) / "play.json"
+        p.write_text(json.dumps({"PLAY_PACKAGE_NAME": "com.aivicventures.singmotion",
+                                 "PLAY_SERVICE_ACCOUNT_JSON": js}), encoding="utf-8")
+        modal_cli = Path(sys.executable).with_name("modal.exe" if os.name == "nt" else "modal")
+        r = subprocess.run([str(modal_cli), "secret", "create", "singmotion-play", "--from-json", str(p), "--force"],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if r.returncode != 0:
+        raise SystemExit("modal secret create failed: " + r.stderr[-300:])
+    return {"secret": "singmotion-play", "purchases": "on" if js else "off",
+            "service_account": (json.loads(js).get("client_email") if js else None),
+            "note": "the phone API uses it after its containers restart (about 2 minutes without requests)"}
+
+
+def grant_videos(email: str, n: int) -> dict:
+    """Gives a signed-in customer n extra videos (testers, refunds, goodwill). The customer must have signed in once."""
+    import modal
+    users = modal.Dict.from_name("singmotion-api-users", create_if_missing=True)
+    for uid, u in users.items():
+        if (u.get("email") or "").lower() == email.lower():
+            u["extra_videos"] = max(0, int(u.get("extra_videos") or 0) + n)
+            users[uid] = u
+            return {"email": email, "extra_videos": u["extra_videos"]}
+    raise SystemExit(f"No account with {email}: the customer must sign in to the app once first.")
+
+
+def list_reports() -> list:
+    """Abuse and problem reports sent from the app (newest first)."""
+    import modal
+    reps = modal.Dict.from_name("singmotion-api-reports", create_if_missing=True)
+    return sorted((v for _, v in reps.items()), key=lambda r: r.get("created", 0), reverse=True)
 
 
 def main():
@@ -424,6 +477,12 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status")
     sub.add_parser("sync-api", help="copy the budget and app key from .env to the phone API (Modal secret)")
+    pk = sub.add_parser("set-play-key", help="store the Google Play service-account JSON (switches purchases on)")
+    pk.add_argument("json_path", nargs="?", help="omit to switch purchases off")
+    gv = sub.add_parser("grant-videos", help="give a customer extra videos")
+    gv.add_argument("email")
+    gv.add_argument("n", type=int)
+    sub.add_parser("reports", help="show reports sent from the app")
     rc = sub.add_parser("reconcile", help="compare with Modal's bill; --apply logs the difference")
     rc.add_argument("--since", default="2026-12-01")
     rc.add_argument("--apply", action="store_true")
@@ -438,6 +497,16 @@ def main():
         print(json.dumps(reconcile(a.since, a.apply), indent=2))
     elif a.cmd == "sync-api":
         print(json.dumps(sync_api_secret(), indent=2))
+    elif a.cmd == "set-play-key":
+        print(json.dumps(set_play_key(a.json_path), indent=2))
+    elif a.cmd == "grant-videos":
+        print(json.dumps(grant_videos(a.email, a.n), indent=2))
+    elif a.cmd == "reports":
+        import datetime as dt
+        for r in list_reports():
+            when = dt.datetime.fromtimestamp(r["created"]).strftime("%Y-%m-%d %H:%M")
+            print(f"{when}  {r['reason']}  from {r.get('email') or r['uid']}  video {r.get('job_id') or '-'}\n"
+                  f"    {r.get('details', '')}")
     elif a.cmd == "download":
         if not CLOUD_ENABLED:
             raise SystemExit("Cloud is disabled (SINGMOTION_CLOUD_ENABLED=0).")

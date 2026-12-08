@@ -6,10 +6,15 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import java.util.UUID
 
-/** The SingMotion cloud API (singmotion/modal_app.py, "phone API"). Every call blocks: run it off the main thread. */
-class Api(private val base: String, private val token: String) {
+/**
+ * The SingMotion cloud API (singmotion/phone_api.py). Every call blocks: run it off the main thread.
+ * [token] gives the bearer token for each call: the customer's session after Google sign-in, or the developer's
+ * app key in developer builds.
+ */
+class Api(private val base: String, private val token: () -> String?) {
 
     class HttpError(val code: Int, message: String) : IOException(message)
 
@@ -19,7 +24,7 @@ class Api(private val base: String, private val token: String) {
     private fun open(path: String, method: String = "GET", readTimeoutMs: Int = 60_000): HttpURLConnection =
         (URL(base.trimEnd('/') + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
-            setRequestProperty("Authorization", "Bearer $token")
+            token()?.takeIf { it.isNotBlank() }?.let { setRequestProperty("Authorization", "Bearer $it") }
             setRequestProperty("Accept", "application/json")
             connectTimeout = 30_000
             readTimeout = readTimeoutMs
@@ -39,13 +44,43 @@ class Api(private val base: String, private val token: String) {
         }
     }
 
+    private fun postJson(path: String, body: JSONObject): JSONObject {
+        val c = open(path, "POST")
+        c.doOutput = true
+        c.setRequestProperty("Content-Type", "application/json")
+        c.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+        return c.json()
+    }
+
+    // ------------------------------------------------------------------ account
+    fun config(): JSONObject = open("/v1/config").json()
+
+    /** Exchanges a Google ID token for a SingMotion session. */
+    fun signInGoogle(idToken: String): JSONObject = postJson("/v1/auth/google", JSONObject().put("id_token", idToken))
+
+    fun logout(): JSONObject = postJson("/v1/auth/logout", JSONObject())
+
+    fun me(): JSONObject = open("/v1/me").json()
+
+    fun acceptTerms(version: String): JSONObject =
+        postJson("/v1/me/terms", JSONObject().put("version", version).put("age_confirmed", true))
+
+    fun deleteAccount(): JSONObject = open("/v1/me", "DELETE").json()
+
+    fun verifyPurchase(productId: String, purchaseToken: String): JSONObject =
+        postJson("/v1/billing/verify", JSONObject().put("product_id", productId).put("purchase_token", purchaseToken))
+
+    fun report(reason: String, details: String, jobId: String): JSONObject =
+        postJson("/v1/report", JSONObject().put("reason", reason).put("details", details).put("job_id", jobId))
+
+    // ------------------------------------------------------------------ videos
     fun status(): JSONObject = open("/v1/status").json()
 
-    fun job(id: String): JSONObject = open("/v1/jobs/$id").json()
+    fun job(id: String): JSONObject = open("/v1/jobs/${URLEncoder.encode(id, "UTF-8")}").json()
 
-    fun delete(id: String): JSONObject = open("/v1/jobs/$id", "DELETE").json()
+    fun delete(id: String): JSONObject = open("/v1/jobs/${URLEncoder.encode(id, "UTF-8")}", "DELETE").json()
 
-    /** Uploads the photo (JPEG bytes) and the song and starts the video. Returns {id, estimate_usd, estimate_seconds}. */
+    /** Uploads the photo (JPEG bytes) and the song and starts the video. Returns {id, estimate_seconds}. */
     fun createJob(photoJpeg: ByteArray, song: Upload, startS: Double, durationS: Int,
                   progress: (sent: Long, total: Long) -> Unit): JSONObject {
         val boundary = "SingMotion" + UUID.randomUUID().toString().replace("-", "")
@@ -66,6 +101,9 @@ class Api(private val base: String, private val token: String) {
 
                 field("start_s", startS.toString())
                 field("duration_s", durationS.toString())
+                // the customer ticked both boxes on the form (the button stays off until they do)
+                field("consent_photo", "true")
+                field("consent_song", "true")
                 fileHeader("photo", "photo.jpg", "image/jpeg")
                 out.write(photoJpeg)
                 text("\r\n")
@@ -93,7 +131,7 @@ class Api(private val base: String, private val token: String) {
 
     /** Downloads the finished video to [to] (written to a .part file first). */
     fun download(id: String, to: File, progress: (got: Long, total: Long) -> Unit) {
-        val c = open("/v1/jobs/$id/video", readTimeoutMs = 120_000)
+        val c = open("/v1/jobs/${URLEncoder.encode(id, "UTF-8")}/video", readTimeoutMs = 120_000)
         if (c.responseCode !in 200..299) {
             c.json()   // throws with the server's message
             return

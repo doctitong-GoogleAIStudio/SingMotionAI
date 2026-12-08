@@ -5,12 +5,14 @@ plugins {
     alias(libs.plugins.android.application)
 }
 
-// The cloud API address and app key, from server.properties (git-ignored):
+// The cloud API address and the developer's app key, from server.properties (git-ignored):
 //   apiUrl=https://<workspace>--singmotion-api.us-east.modal.run
-//   apiToken=<SINGMOTION_API_TOKEN from the PC's .env>
+//   apiToken=<SINGMOTION_API_TOKEN from the PC's .env>   (developer builds only: owner mode, no sign-in)
+// Store builds for Google Play: `-Pstore` leaves the key out; customers sign in with Google.
 val server = Properties().apply {
     rootProject.file("server.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
+val storeBuild = providers.gradleProperty("store").isPresent
 fun quoted(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 android {
@@ -21,10 +23,10 @@ android {
         applicationId = "com.aivicventures.singmotion"
         minSdk = 29
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.2.0"
+        versionCode = 4
+        versionName = "0.3.0"
         buildConfigField("String", "API_URL", quoted(server.getProperty("apiUrl", "")))
-        buildConfigField("String", "API_TOKEN", quoted(server.getProperty("apiToken", "")))
+        buildConfigField("String", "API_TOKEN", quoted(if (storeBuild) "" else server.getProperty("apiToken", "")))
     }
 
     // Release key from keystore.properties (git-ignored); without it the release build uses the debug key.
@@ -50,13 +52,21 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { buildConfig = true }
+    // the privacy policy and terms shown in the app (copied from ../docs at build time, see copyPolicies)
+    sourceSets.getByName("main").assets.directories.add("build/generated/policies")
 }
 
-// A build without the server settings would install but could never reach the cloud.
+val copyPolicies = tasks.register<Copy>("copyPolicies") {
+    from(rootProject.file("../docs")) { include("privacy-policy.md", "terms-of-service.md") }
+    into(layout.buildDirectory.dir("generated/policies/policies"))
+}
+
+// A build without the server address would install but could never reach the cloud.
 tasks.named("preBuild") {
+    dependsOn(copyPolicies)
     doFirst {
-        check(server.getProperty("apiUrl", "").startsWith("https://") && server.getProperty("apiToken", "").isNotBlank()) {
-            "android/server.properties needs apiUrl=https://... and apiToken=... (see app/build.gradle.kts)"
+        check(server.getProperty("apiUrl", "").startsWith("https://")) {
+            "android/server.properties needs apiUrl=https://... (see app/build.gradle.kts)"
         }
     }
 }
@@ -69,4 +79,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.material)
+    implementation(libs.androidx.credentials)        // Sign in with Google (Credential Manager)
+    implementation(libs.androidx.credentials.play)
+    implementation(libs.googleid)
+    implementation(libs.billing)                     // Google Play Billing: plans and extra videos
 }

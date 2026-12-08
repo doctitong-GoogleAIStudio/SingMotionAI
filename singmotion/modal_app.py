@@ -422,8 +422,9 @@ def refine_latentsync(video_mp4: bytes, audio_wav: bytes, steps: int = 20, guida
 # ============================================================================ phone API (SingMotion AI Android app)
 # The phone app talks only to this web API. The whole PC pipeline runs here on CPU containers (photo checks, Demucs
 # vocal separation, analysis, sync correction, assessment); the video itself is the default generator above
-# (gen_longcat_calm1, one H100). Access needs the bearer key in the Modal secret "singmotion-api"
-# (SINGMOTION_API_TOKEN; also SINGMOTION_TOTAL_BUDGET_USD, SINGMOTION_PROVIDER_SPENT_USD, SINGMOTION_MAX_JOB_COST_USD).
+# (gen_longcat_calm1, one H100). The endpoints, customer accounts and Google Play purchases are in
+# singmotion/phone_api.py and singmotion/accounts.py; the developer's app key (SINGMOTION_API_TOKEN, Modal secret
+# "singmotion-api") is the owner account.
 # Privacy: the uploaded photo and song and the job's working files are deleted when a job ends; the finished video
 # stays on the private volume until the phone has downloaded it and calls DELETE.
 _ROOT = Path(__file__).resolve().parent.parent
@@ -431,6 +432,14 @@ API_DATA = "/data"
 api_data = modal.Volume.from_name("singmotion-api-data", create_if_missing=True)
 api_jobs = modal.Dict.from_name("singmotion-api-jobs", create_if_missing=True)
 api_secret = modal.Secret.from_name("singmotion-api")
+# Customer accounts (singmotion/phone_api.py): users, sign-in sessions, Google Play purchases, abuse reports
+api_users = modal.Dict.from_name("singmotion-api-users", create_if_missing=True)
+api_sessions = modal.Dict.from_name("singmotion-api-sessions", create_if_missing=True)
+api_purchases = modal.Dict.from_name("singmotion-api-purchases", create_if_missing=True)
+api_reports = modal.Dict.from_name("singmotion-api-reports", create_if_missing=True)
+# Google Play Developer API access: PLAY_PACKAGE_NAME, PLAY_SERVICE_ACCOUNT_JSON (empty until Play is set up;
+# then purchases are switched off). See docs/PLAY_SETUP.md.
+api_play_secret = modal.Secret.from_name("singmotion-play")
 # Budget settings that must apply at once: `python -m singmotion.cloud sync-api` writes them here as well as to the
 # secret, because a secret is read only when a container starts (a warm container kept the old budget).
 api_config = modal.Dict.from_name("singmotion-api-config", create_if_missing=True)
@@ -447,12 +456,13 @@ API_TOOLS = "/opt/sm_tools"
 api_image = (modal.Image.debian_slim(python_version="3.11")
              # libegl1/libgles2: MediaPipe's face landmarker loads libEGL even on CPU (2026-12-08: the first phone
              # job failed in the assessment with "libEGL.so.1: cannot open shared object file")
-             .apt_install("ffmpeg", "libgl1", "libglib2.0-0", "libsndfile1", "libegl1", "libgles2")
+             .apt_install("ffmpeg", "libgl1", "libglib2.0-0", "libsndfile1", "libegl1", "libgles2",
+                          "fonts-dejavu-core")   # font for the "AI-generated" label
              .pip_install("torch==2.6.0", "torchaudio==2.6.0", index_url="https://download.pytorch.org/whl/cpu")
              .pip_install("numpy>=1.26,<2.3", "scipy>=1.13", "soundfile>=0.12", "librosa>=0.10.2", "demucs==4.0.1",
                           "mediapipe>=0.10.20", "av>=13.0", "matplotlib>=3.9", "python_speech_features>=0.6",
                           "fastapi>=0.115", "python-multipart>=0.0.9", "python-dotenv>=1.0", "httpx>=0.27",
-                          "psutil>=6.0")
+                          "psutil>=6.0", "google-auth>=2.35", "requests>=2.32")
              .env({"SINGMOTION_TOOLS_DIR": API_TOOLS, "SINGMOTION_DATA_DIR": API_DATA,
                    "TORCH_HOME": f"{API_TOOLS}/torch_hub", "SINGMOTION_CLOUD_ENABLED": "1",
                    "SINGMOTION_MODAL_APP": APP_NAME, "MPLBACKEND": "Agg", "PYTHONUNBUFFERED": "1"})
@@ -465,8 +475,6 @@ if modal.is_local():
                                 ignore=[".git", "**/__pycache__", "img"])
                  .add_local_python_source("singmotion"))
 
-API_MAX_PHOTO_MB, API_MAX_SONG_MB = 25, 200
-API_DURATIONS = (6, 10)
 
 
 def _api_spent_usd() -> float:
@@ -488,32 +496,43 @@ def _api_estimate(duration: float) -> dict:
     return cloud.estimate(cloud.DEFAULT_MODEL, duration, "Draft (480p)")
 
 
-def _api_status() -> dict:
+def _services():
+    """The real services behind singmotion/phone_api.py: Modal Dicts, the volume, the runner, Modal's bill, Google
+    sign-in and (once its secret is filled in) Google Play."""
+    from singmotion import accounts as AC
     from singmotion import cloud
-    cap = float(_api_cfg("SINGMOTION_TOTAL_BUDGET_USD", "0") or 0)
-    e = _api_estimate(10)
-    try:
-        spent = round(_api_spent_usd(), 2)
-    except Exception as ex:   # billing unavailable -> no new jobs (never guess the spend)
-        return {"ok": False, "error": f"spend check unavailable: {type(ex).__name__}", "budget_usd": cap}
-    left = round(cap - spent, 2)
-    return {"ok": True, "model": cloud.MODELS[cloud.DEFAULT_MODEL].label.split(" (")[0].replace(" — DEFAULT", ""),
-            "video_usd": e["usd"], "video_seconds": e["seconds"], "budget_usd": cap, "spent_usd": spent,
-            "left_usd": left, "videos_left": max(0, int(left // (e["usd"] * 1.3))) if e["usd"] else 0,
-            "durations": list(API_DURATIONS),
-            # one video at a time; a job older than the runner's timeout is stale (its container died)
-            "busy": any(j.get("status") in ("queued", "running") and time.time() - j.get("created", 0) < 50 * 60
-                        for _, j in api_jobs.items())}
+    from singmotion import phone_api as PA
+    play_cache: dict = {}
+
+    def play():
+        js = os.environ.get("PLAY_SERVICE_ACCOUNT_JSON", "").strip()
+        if not js:
+            return None
+        if "c" not in play_cache:
+            play_cache["c"] = AC.PlayClient(os.environ.get("PLAY_PACKAGE_NAME") or "com.aivicventures.singmotion", js)
+        return play_cache["c"]
+
+    return PA.Services(
+        jobs=api_jobs, users=api_users, sessions=api_sessions, purchases=api_purchases, reports=api_reports,
+        cfg=_api_cfg, data_dir=Path(API_DATA), spawn_job=lambda jid: api_run_job.spawn(jid).object_id,
+        cancel_call=lambda cid: modal.FunctionCall.from_id(cid).cancel(terminate_containers=True),
+        spent_usd=_api_spent_usd, estimate=_api_estimate,
+        model_label=cloud.MODELS[cloud.DEFAULT_MODEL].label.split(" (")[0].replace(" — DEFAULT", ""),
+        verify_google=AC.verify_google_id_token, play=play, commit=api_data.commit, reload=api_data.reload,
+        owner_key=os.environ.get("SINGMOTION_API_TOKEN", ""))
 
 
-@app.function(image=api_image, volumes={API_DATA: api_data}, secrets=[api_secret], cpu=4, memory=8192,
-              timeout=45 * 60)
+@app.function(image=api_image, volumes={API_DATA: api_data}, secrets=[api_secret, api_play_secret], cpu=4,
+              memory=8192, timeout=45 * 60)
 def api_run_job(job_id: str) -> dict:
-    """One phone job: the same pipeline as the PC app (run_one, default generator, calm style, auto sync fix)."""
+    """One phone job: the same pipeline as the PC app (run_one, default generator, calm style, auto sync fix), then
+    a visible "AI-generated" label. A failed video gives the customer's video back (phone_api.finish_job)."""
     import shutil as sh
 
     from singmotion import assess as A
     from singmotion import cloud
+    from singmotion import phone_api as PA
+    from singmotion.media import burn_label
     from singmotion.pipeline import run_one
 
     job = api_jobs[job_id]
@@ -547,11 +566,15 @@ def api_run_job(job_id: str) -> dict:
             g = A.gates(r["report"], A.selfie_framing(photo))
         except Exception:   # checks could not run (see the pipeline log): deliver the video as "not checked"
             g = {"accuracy_pass": None, "calm_pass": None, "failed": ["checks did not run"]}
+        log("Adding the AI-generated label...")
+        burn_label(Path(r["output"]))   # after the checks, which measure the unlabelled video
         rec = r["record"]
         result = dict(status="done", output=Path(r["output"]).name, usd=rec.get("usd_estimated_from_wallclock"),
                       seconds_app=(rec.get("timing") or {}).get("seconds_app_end_to_end"),
                       accuracy_pass=g["accuracy_pass"], calm_pass=g["calm_pass"], failed_checks=g["failed"],
                       sync_shift=(r.get("correction") or {}).get("applied_shift_frames", 0))
+        for p in Path(r["output"]).parent.glob(f"SingMotion_{job_id}_*"):
+            p.unlink(missing_ok=True)   # e.g. the _uncorrected copy: only the final video is kept
         sh.rmtree(Path(r["job_dir"]), ignore_errors=True)   # vocals, face crops, trials: not kept
     except Exception as e:
         err = f"{type(e).__name__}: {e}"
@@ -564,14 +587,17 @@ def api_run_job(job_id: str) -> dict:
     finally:
         sh.rmtree(d, ignore_errors=True)   # uploaded photo and full song: not kept
         api_data.commit()                  # the video is on the volume before the phone is told it is ready
-        upd(**(result or {"status": "failed", "error": "stopped"}), seconds_total=round(time.time() - t0, 1))
+        PA.finish_job(_services(), job_id, {**(result or {"status": "failed", "error": "stopped"}), "log": lines[-30:],
+                                            "seconds_total": round(time.time() - t0, 1)})
     return api_jobs[job_id]
 
 
 @app.function(image=api_image, cpu=2, memory=4096, timeout=600)
 def api_selfcheck() -> dict:
     """CPU-only check of the phone pipeline's tools in the cloud image (cents, no GPU). Run after changing the image:
-    .venv\\Scripts\\modal run singmotion/modal_app.py::api_selfcheck"""
+    .venv\\Scripts\\python -c "import modal; print(modal.Function.from_name('singmotion-ai', 'api_selfcheck').remote())" """
+    import tempfile
+
     import numpy as np
     out = {}
     try:
@@ -592,132 +618,34 @@ def api_selfcheck() -> dict:
         out["syncnet"] = f"FAIL {type(e).__name__}: {e}"[:300]
     try:
         from singmotion.config import FFMPEG
-        out["ffmpeg"] = "ok" if subprocess.run([FFMPEG, "-version"], capture_output=True).returncode == 0 else "FAIL"
+        from singmotion.media import burn_label
+        v = Path(tempfile.mkdtemp()) / "t.mp4"
+        subprocess.run([FFMPEG, "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=gray:s=320x240:d=1", "-f", "lavfi",
+                        "-i", "anullsrc", "-shortest", "-c:v", "libx264", "-c:a", "aac", str(v)], check=True)
+        burn_label(v)
+        out["ffmpeg_label"] = "ok"
     except Exception as e:
-        out["ffmpeg"] = f"FAIL {type(e).__name__}: {e}"[:300]
+        out["ffmpeg_label"] = f"FAIL {type(e).__name__}: {e}"[:300]
     try:
         from demucs.pretrained import get_model
         get_model("htdemucs_ft")
         out["demucs"] = "ok"
     except Exception as e:
         out["demucs"] = f"FAIL {type(e).__name__}: {e}"[:300]
+    try:
+        import google.auth  # noqa: F401
+        import requests  # noqa: F401
+        from singmotion import accounts  # noqa: F401
+        out["google_auth"] = "ok"
+    except Exception as e:
+        out["google_auth"] = f"FAIL {type(e).__name__}: {e}"[:300]
     return out
 
 
-@app.function(image=api_image, volumes={API_DATA: api_data}, secrets=[api_secret], cpu=1, memory=2048,
-              timeout=600, scaledown_window=120)
+@app.function(image=api_image, volumes={API_DATA: api_data}, secrets=[api_secret, api_play_secret], cpu=1,
+              memory=2048, timeout=600, scaledown_window=120)
 @modal.concurrent(max_inputs=16)
 @modal.asgi_app(label="singmotion-api")
 def api():
-    import hmac
-    import secrets as sec
-
-    from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
-    from fastapi.responses import FileResponse
-    # this module uses postponed annotations (strings); FastAPI resolves them in the module globals
-    globals().update(UploadFile=UploadFile)
-
-    web = FastAPI(title="SingMotion AI API", version="1")
-    token = os.environ.get("SINGMOTION_API_TOKEN", "")
-
-    def auth(authorization: str = Header(default="")):
-        if not token or not hmac.compare_digest(authorization.encode(), f"Bearer {token}".encode()):
-            raise HTTPException(401, "Missing or wrong app key")
-
-    def own_job(job_id: str) -> dict:
-        if not job_id.isalnum() or job_id not in api_jobs:
-            raise HTTPException(404, "No such job")
-        return api_jobs[job_id]
-
-    @web.get("/v1/status", dependencies=[Depends(auth)])
-    def status():
-        return _api_status()
-
-    @web.post("/v1/jobs", dependencies=[Depends(auth)])
-    async def create(photo: UploadFile = File(...), song: UploadFile = File(...), start_s: float = Form(0.0),
-                     duration_s: int = Form(10)):
-        if duration_s not in API_DURATIONS:
-            raise HTTPException(400, f"Length must be one of {API_DURATIONS} seconds")
-        if start_s < 0:
-            raise HTTPException(400, "Start time must be 0 or later")
-        st = _api_status()
-        if not st.get("ok"):
-            raise HTTPException(503, st.get("error", "Spend check unavailable"))
-        if st["busy"]:
-            raise HTTPException(409, "Another video is being made. Try again when it is finished.")
-        e = _api_estimate(duration_s)
-        if e["usd"] > float(_api_cfg("SINGMOTION_MAX_JOB_COST_USD", "5")):
-            raise HTTPException(402, f"Estimated cost ${e['usd']} is above the per-video limit")
-        if st["spent_usd"] + e["usd"] * 1.3 > st["budget_usd"]:
-            raise HTTPException(402, f"This month's budget is used up: ${st['spent_usd']} of ${st['budget_usd']} spent. "
-                                     "It renews on the 1st. To make more videos now, raise the Modal usage limit "
-                                     "and SINGMOTION_TOTAL_BUDGET_USD in the PC's .env, then start the PC app once.")
-        job_id = sec.token_hex(8)
-        d = Path(API_DATA, "api", job_id)
-        d.mkdir(parents=True)
-        names = {}
-        for kind, f, limit in (("photo", photo, API_MAX_PHOTO_MB), ("song", song, API_MAX_SONG_MB)):
-            ext = Path(f.filename or "").suffix.lower()[:6] or (".jpg" if kind == "photo" else ".mp4")
-            if not ext[1:].isalnum():
-                ext = ".jpg" if kind == "photo" else ".mp4"
-            data = await f.read(limit * 1024 * 1024 + 1)
-            if len(data) > limit * 1024 * 1024 or not data:
-                import shutil as sh
-                sh.rmtree(d, ignore_errors=True)
-                raise HTTPException(413 if data else 400, f"The {kind} is {'larger than ' + str(limit) + ' MB' if data else 'empty'}")
-            (d / f"{kind}{ext}").write_bytes(data)
-            names[f"{kind}_name"] = f"{kind}{ext}"
-        api_data.commit()
-        api_jobs[job_id] = {"id": job_id, "status": "queued", "created": time.time(), "start_s": start_s,
-                            "duration_s": duration_s, "estimate_usd": e["usd"], "estimate_seconds": e["seconds"],
-                            "stage": "Waiting for a cloud machine...", **names}
-        call = api_run_job.spawn(job_id)
-        cur = api_jobs.get(job_id) or {}
-        cur["call_id"] = call.object_id
-        api_jobs[job_id] = cur
-        return {"id": job_id, "estimate_usd": e["usd"], "estimate_seconds": e["seconds"]}
-
-    @web.get("/v1/jobs/{job_id}", dependencies=[Depends(auth)])
-    def get(job_id: str):
-        j = dict(own_job(job_id))
-        j.pop("photo_name", None), j.pop("song_name", None)
-        j["elapsed_s"] = round(time.time() - j["created"], 1)
-        return j
-
-    @web.get("/v1/jobs/{job_id}/video", dependencies=[Depends(auth)])
-    def video(job_id: str):
-        j = own_job(job_id)
-        if j.get("status") != "done":
-            raise HTTPException(409, "The video is not ready")
-        api_data.reload()
-        p = Path(API_DATA, "outputs", j["output"])
-        if not p.exists():
-            raise HTTPException(410, "The video was already deleted")
-        return FileResponse(p, media_type="video/mp4", filename=f"SingMotionAI_{job_id}.mp4")
-
-    @web.delete("/v1/jobs/{job_id}", dependencies=[Depends(auth)])
-    def delete(job_id: str):
-        """Delete a finished video, or cancel a video still being made: stops the pipeline container and the GPU
-        job (cloud time already used is still billed). Uploads and outputs are removed either way."""
-        import shutil as sh
-        j = own_job(job_id)
-        cancelled = j.get("status") in ("queued", "running")
-        if cancelled:
-            j.update(status="cancelled", stage="Cancelled", updated=time.time())
-            api_jobs[job_id] = j          # the runner stops writing once it sees "cancelled"
-            for key in ("gpu_call_id", "call_id"):
-                if j.get(key):
-                    try:
-                        modal.FunctionCall.from_id(j[key]).cancel(terminate_containers=True)
-                    except Exception:
-                        pass
-        sh.rmtree(Path(API_DATA, "api", job_id), ignore_errors=True)
-        for p in Path(API_DATA, "outputs").glob(f"SingMotion_{job_id}*"):
-            p.unlink(missing_ok=True)
-        api_data.commit()
-        if not cancelled:
-            j.update(status="deleted")
-            api_jobs[job_id] = j
-        return {"ok": True, "cancelled": cancelled}
-
-    return web
+    from singmotion import phone_api as PA
+    return PA.build_app(_services())
