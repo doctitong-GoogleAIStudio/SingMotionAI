@@ -20,7 +20,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "foreach ($x in $c) { $p = Get-CimInstance Win32_Process -Filter ('ProcessId=' + $x.OwningProcess);" ^
   "  if ($p.CommandLine -like '*SingMotion AI*python.exe*app.py*') { Write-Host ('Stopping the older SingMotion AI app (started ' + $p.CreationDate + ')...'); Stop-Process -Id $p.ProcessId -Force }" ^
   "  else { Write-Host ('Port 7860 is used by another program: ' + $p.Name + '. Close it and start again.'); exit 1 } }" ^
+  "exit 0" ^
   || goto :fail
+rem ("exit 0": when the port is free, Get-NetTCPConnection finds nothing and PowerShell would exit 1 without it)
 
 echo.
 echo SingMotion AI

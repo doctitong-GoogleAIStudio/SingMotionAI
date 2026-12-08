@@ -1,6 +1,6 @@
 # GPU performance and generation cost report
 
-_Generated 2026-12-03 21:02 from `reports/runs.jsonl` (23 logged run(s)). Every row is a measured run; nothing is estimated except where marked._
+_Generated 2026-12-08 16:45 from `reports/runs.jsonl` (24 logged run(s)). Every row is a measured run; nothing is estimated except where marked._
 
 | Model | Dur | Quality | GPU | Peak VRAM | Native res / fps | Remote gen s | Billed wall s | Est. USD | Output |
 |---|---|---|---|---|---|---|---|---|---|
@@ -32,10 +32,11 @@ _Generated 2026-12-03 21:02 from `reports/runs.jsonl` (23 logged run(s)). Every 
 4 | 63.8 GB | 576x672 @ 25 | 367.2 | 386.4 | $0.949 | SingMotionAI_NangDahilSaPagibig_calmfast_10sec.mp4 |
 | longcat_calm1 | 10s | Draft (480p) | NVIDIA H200 | 69.7 GB | 576x672 @ 25 | 534.5 | 566.8 | $0.817 | SingMotionAI_AlwaysOnMyMind_calmbudget_10sec.mp4 |
 | longcat_calm1 | 10s | Draft (480p) | NVIDIA H100 80GB HBM3 | 69.5 GB | 544x704 @ 25 | 532.4 | 552.3 | $0.796 | LongCat-CalmBudget_10sec.mp4 |
+| longcat_calm1 | 10s | Draft (480p) | NVIDIA H100 80GB HBM3 | 69.5 GB | 544x704 @ 25 | 539.9 | 555.4 | $0.801 | LongCat-CalmBudget_10sec.mp4 |
 
 USD = billed wall-clock (container start to result) × Modal list price × 1.12 CPU/RAM allowance. Check the Modal dashboard for the exact invoice.
 
-Other logged spend (weight downloads, scene stills, failed or cancelled calls): 15 record(s), $13.08. Total logged: $39.97.
+Other logged spend (weight downloads, scene stills, failed or cancelled calls): 15 record(s), $13.08. Total logged: $40.77.
 
 ## Synchronisation and quality measurements
 
@@ -64,6 +65,7 @@ Other logged spend (weight downloads, scene stills, failed or cancelled calls): 
 | SingMotionAI_NangDahilSaPagibig_calmfast_10sec.mp4 | -1 | 5.249 | 0.0 | 0.139 / None | 0.875 / 0.73 | 60.0 | 3.18 | True |
 | SingMotionAI_AlwaysOnMyMind_calmbudget_10sec.mp4 | 0 | 2.895 | 40.0 | 0.185 / 0.006 | 0.908 / 0.775 | 66.0 | 2.1 | True |
 | LongCat-CalmBudget_10sec.mp4 | 0 | 5.427 | 0.0 | 0.141 / 0.007 | 0.866 / 0.697 | 54.0 | 3.03 | True |
+| LongCat-CalmBudget_10sec.mp4 | 0 | 4.58 | -40.0 | 0.124 / 0.023 | 0.866 / 0.752 | 60.0 | 3.99 | True |
 
 ## Projections for longer videos (NOT measured)
 
@@ -75,6 +77,6 @@ Projections use measured seconds-per-output-second where a run exists for that m
 | infinitetalk | $1.56 / 18 min | $3.37 / 39 min | $7.01 / 81 min | $13.06 / 151 min | PROJECTION (no measured runs yet) |
 | wan22_s2v | $1.1 / 13 min | $1.47 / 17 min | $2.6 / 30 min | $4.84 / 56 min | PROJECTION (no measured runs yet) |
 | longcat_fast | $0.69 / 4 min | $1.38 / 8 min | $3.46 / 20 min | $6.92 / 40 min | measured median of 5 run(s) |
-| longcat_calm1 | $0.48 / 6 min | $0.97 / 11 min | $2.42 / 28 min | $4.84 / 56 min | measured median of 2 run(s) |
+| longcat_calm1 | $0.48 / 6 min | $0.96 / 11 min | $2.4 / 28 min | $4.81 / 56 min | measured median of 3 run(s) |
 | longcat+latentsync | $1.22 / 14 min | $1.98 / 23 min | $4.27 / 49 min | $7.73 / 89 min | PROJECTION (no measured runs yet) |
 | infinitetalk+latentsync | $1.8 / 21 min | $3.69 / 43 min | $7.53 / 87 min | $13.93 / 161 min | PROJECTION (no measured runs yet) |
