@@ -330,10 +330,50 @@ def reconcile(since: str = "2026-12-01", apply: bool = False) -> dict:
     return out
 
 
+def sync_api_secret() -> dict:
+    """Copy the phone API's settings from .env to the Modal secret "singmotion-api": the app key
+    (SINGMOTION_API_TOKEN), the total budget, the per-video cap, and the paid-provider spend from runs.jsonl (the
+    cloud sees Modal's own bill but not fal/WaveSpeed/Hedra). Run it after changing the budget in .env.
+    Prints no key."""
+    import os
+    import subprocess
+    import sys
+    import tempfile
+
+    from dotenv import dotenv_values
+    from .config import ROOT
+    env = dotenv_values(ROOT / ".env")
+    if not env.get("SINGMOTION_API_TOKEN"):
+        raise SystemExit("SINGMOTION_API_TOKEN is missing from .env")
+    recs = [json.loads(l) for l in RUNS_LOG.read_text().splitlines() if l.strip()] if RUNS_LOG.exists() else []
+    provider = round(sum(record_usd(r) for r in recs if not _is_modal_record(r)), 2)
+    vals = {"SINGMOTION_API_TOKEN": env["SINGMOTION_API_TOKEN"], "SINGMOTION_TOTAL_BUDGET_USD": TOTAL_BUDGET_USD,
+            "SINGMOTION_MAX_JOB_COST_USD": MAX_JOB_COST_USD, "SINGMOTION_PROVIDER_SPENT_USD": provider,
+            "SINGMOTION_BUDGET_SINCE": "2026-12-01"}
+    with tempfile.TemporaryDirectory() as d:
+        p = Path(d) / "api.env"
+        p.write_text("".join(f"{k}={v}\n" for k, v in vals.items()), encoding="utf-8")
+        modal_cli = Path(sys.executable).with_name("modal.exe" if os.name == "nt" else "modal")
+        r = subprocess.run([str(modal_cli), "secret", "create", "singmotion-api", "--from-dotenv", str(p), "--force"],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if r.returncode != 0:
+        raise SystemExit("modal secret create failed: " + r.stderr.replace(env["SINGMOTION_API_TOKEN"], "***")[-400:])
+    # The budget values also go to a Modal Dict that the API reads on every request, so they apply at once.
+    # (The key stays in the secret only; running containers pick up a new key when they restart.)
+    import modal
+    cfg = modal.Dict.from_name("singmotion-api-config", create_if_missing=True)
+    for k, v in vals.items():
+        if k != "SINGMOTION_API_TOKEN":
+            cfg[k] = str(v)
+    return {"secret": "singmotion-api", "budget_usd": TOTAL_BUDGET_USD, "max_job_cost_usd": MAX_JOB_COST_USD,
+            "provider_spent_usd": provider}
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status")
+    sub.add_parser("sync-api", help="copy the budget and app key from .env to the phone API (Modal secret)")
     rc = sub.add_parser("reconcile", help="compare with Modal's bill; --apply logs the difference")
     rc.add_argument("--since", default="2026-12-01")
     rc.add_argument("--apply", action="store_true")
@@ -346,6 +386,8 @@ def main():
                                         for m in MODEL_CHOICES}}, indent=2))
     elif a.cmd == "reconcile":
         print(json.dumps(reconcile(a.since, a.apply), indent=2))
+    elif a.cmd == "sync-api":
+        print(json.dumps(sync_api_secret(), indent=2))
     elif a.cmd == "download":
         if not CLOUD_ENABLED:
             raise SystemExit("Cloud is disabled (SINGMOTION_CLOUD_ENABLED=0).")

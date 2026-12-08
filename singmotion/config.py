@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -9,19 +10,25 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
 
-TOOLS = ROOT / "tools"
+# The cloud API container (the phone API in singmotion/modal_app.py) runs this same package with its tools baked into the image and
+# its data on a Modal Volume: SINGMOTION_TOOLS_DIR / SINGMOTION_DATA_DIR point there. On the PC both are unset.
+TOOLS = Path(os.environ.get("SINGMOTION_TOOLS_DIR") or ROOT / "tools")
 MODELS = TOOLS / "models"
 FFMPEG_DIR = TOOLS / "ffmpeg"
-FFMPEG = str(FFMPEG_DIR / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg"))
-FFPROBE = str(FFMPEG_DIR / ("ffprobe.exe" if os.name == "nt" else "ffprobe"))
+_exe = ".exe" if os.name == "nt" else ""
+FFMPEG = str(FFMPEG_DIR / f"ffmpeg{_exe}") if (FFMPEG_DIR / f"ffmpeg{_exe}").exists() else (shutil.which("ffmpeg")
+                                                                                         or str(FFMPEG_DIR / f"ffmpeg{_exe}"))
+FFPROBE = str(FFMPEG_DIR / f"ffprobe{_exe}") if (FFMPEG_DIR / f"ffprobe{_exe}").exists() else (
+    shutil.which("ffprobe") or str(FFMPEG_DIR / f"ffprobe{_exe}"))
 SYNCNET_REPO = TOOLS / "syncnet_python"
 
-INPUTS = ROOT / "inputs"
-OUTPUTS = ROOT / "outputs"
-JOBS = ROOT / "jobs"
-REPORTS = ROOT / "reports"
+DATA = Path(os.environ.get("SINGMOTION_DATA_DIR") or ROOT)
+INPUTS = DATA / "inputs"
+OUTPUTS = DATA / "outputs"
+JOBS = DATA / "jobs"
+REPORTS = DATA / "reports"
 for _d in (INPUTS, OUTPUTS, JOBS, REPORTS):
-    _d.mkdir(exist_ok=True)
+    _d.mkdir(parents=True, exist_ok=True)
 
 # Make the project-local ffmpeg visible to child processes (SyncNet, librosa/audioread)
 # without touching the system PATH.

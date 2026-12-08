@@ -1,0 +1,15 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+*.iml
+.idea/
+captures/
+# The cloud API address and app key (the key also ends up inside the APK: keep APKs private).
+/server.properties
+# Release signing key and its passwords: never committed, back them up yourself.
+/keystore.properties
+/signing/
+# Built APKs (the deliverable copy in the folder root is not versioned).
+/*.apk
+/*.aab

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SingMotion AI</string>
+    <string name="tagline">Your photo sings your song.</string>
+    <string name="photo">1. Photo</string>
+    <string name="photo_hint">A clear, front-facing photo of one face. Use only photos of yourself or of people who agreed.</string>
+    <string name="choose_photo">Choose photo</string>
+    <string name="song">2. Song</string>
+    <string name="song_hint">An audio or video file with singing. Use songs you have the rights to.</string>
+    <string name="choose_song">Choose song</string>
+    <string name="no_song">No song chosen</string>
+    <string name="start_time">Start at (m:ss)</string>
+    <string name="length">Length</string>
+    <string name="len10">10 seconds</string>
+    <string name="len6">6 seconds</string>
+    <string name="generate">Make the video</string>
+    <string name="checking">Checking the cloud…</string>
+    <string name="progress_note">The video is made in the cloud. You can close the app: open it again later to get the video.</string>
+    <string name="save">Save to Gallery</string>
+    <string name="share">Share</string>
+    <string name="new_video">New video</string>
+    <string name="ai_note">Videos are made by AI (LongCat-Video-Avatar on Modal cloud GPUs). Label them as AI-generated when you share them.</string>
+</resources>

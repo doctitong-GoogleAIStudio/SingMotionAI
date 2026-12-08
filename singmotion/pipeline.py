@@ -223,12 +223,16 @@ def run_one(selfie: Path, song: Path, start_s: float, duration: float, style: st
     t_assess = time.time()
     emb = np.load(job_dir / "identity_embedding.npy")
     log("Assessing output (integrity, soundtrack, SyncNet, lips vs vocals, identity, motion, temporal)...")
-    report = A.assess(out, job_dir, emb, duration, run_syncnet=run_syncnet)
-
     correction = None
-    if auto_correct_sync:
-        report, correction = correct_sync(raw, out, job_dir, emb, duration, raw_info["fps"], report,
-                                          A.selfie_framing(identity_ref or selfie), run_syncnet=run_syncnet, log=log)
+    try:
+        report = A.assess(out, job_dir, emb, duration, run_syncnet=run_syncnet)
+        if auto_correct_sync:
+            report, correction = correct_sync(raw, out, job_dir, emb, duration, raw_info["fps"], report,
+                                              A.selfie_framing(identity_ref or selfie), run_syncnet=run_syncnet,
+                                              log=log)
+    except Exception as e:   # a paid video is never thrown away because a check could not run
+        report = {"assessment_error": f"{type(e).__name__}: {e}"[:300]}
+        log(f"Assessment could not run ({report['assessment_error']}); the video is kept without checks.")
 
     total = time.time() - t_start
     usd = (res.get("usd_billed_reported") if isinstance(res.get("usd_billed_reported"), (int, float)) else None)

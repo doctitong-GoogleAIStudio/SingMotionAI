@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand">#6A3DE8</color>
+    <color name="brand_dark">#B9A4FF</color>
+    <color name="icon_bg">#2B1B66</color>
+
+    <style name="Theme.SingMotion" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/brand</item>
+    </style>
+</resources>
