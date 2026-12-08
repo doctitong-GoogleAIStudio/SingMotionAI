@@ -5,6 +5,9 @@
     <string name="photo">1. Photo</string>
     <string name="photo_hint">A clear, front-facing photo of one face. Use only photos of yourself or of people who agreed.</string>
     <string name="choose_photo">Choose photo</string>
+    <string name="take_selfie">Take selfie</string>
+    <string name="start_over">Start over</string>
+    <string name="cancel_video">Cancel video</string>
     <string name="song">2. Song</string>
     <string name="song_hint">An audio or video file with singing. Use songs you have the rights to.</string>
     <string name="choose_song">Choose song</string>

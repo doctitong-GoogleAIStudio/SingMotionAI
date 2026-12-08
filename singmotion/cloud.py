@@ -176,12 +176,13 @@ def check_spend(model: str, duration: float, quality: str, gpu: str):
     if est["usd"] > MAX_JOB_COST_USD:
         raise PermissionError(f"Estimated cost ${est['usd']} exceeds SINGMOTION_MAX_JOB_COST_USD="
                               f"${MAX_JOB_COST_USD}. Raise the limit in .env if you approve it.")
-    spent = spent_usd()
+    spent = budget_spent_usd()
     # 2x safety margin on the estimate while it is still a projection; 1.1x on a provider list price
     margin = 2.0 if est["basis"].startswith("PROJECTION") else 1.1 if est["gpu"] == "provider" else 1.3
     if spent + est["usd"] * margin > TOTAL_BUDGET_USD:
         raise PermissionError(f"Budget stop: ${spent:.2f} already spent + this job (~${est['usd']}, x{margin} margin) "
-                              f"would exceed the approved total of ${TOTAL_BUDGET_USD}. Ask the developer.")
+                              f"would exceed this month's budget of ${TOTAL_BUDGET_USD} (your Modal usage limit; "
+                              "SINGMOTION_TOTAL_BUDGET_USD in .env).")
     if PHASE:
         ps = spent_usd(PHASE)
         if ps + est["usd"] * margin > PHASE_BUDGET_USD:
@@ -204,6 +205,53 @@ def spent_usd(phase: str | None = None) -> float:
         return 0.0
     recs = [json.loads(l) for l in RUNS_LOG.read_text().splitlines() if l.strip()]
     return sum(record_usd(r) for r in recs if phase is None or r.get("phase") == phase)
+
+
+def month_start_utc():
+    """Start of Modal's current billing cycle (the calendar month, UTC)."""
+    import datetime as dt
+    return dt.datetime.now(dt.timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+
+def modal_billed_usd(since=None) -> float:
+    """Modal's own bill from `since` (default: this month) up to now, including the hour still running (Modal
+    fills it in as usage happens). Includes runs made from the phone, which the PC's runs.jsonl never sees."""
+    import datetime as dt
+    import modal
+    since = since or month_start_utc()
+    end = (dt.datetime.now(dt.timezone.utc).replace(minute=0, second=0, microsecond=0) + dt.timedelta(hours=1))
+    return sum(float(r.cost) for r in modal.Workspace.from_context().billing.report(start=since, end=end,
+                                                                                    resolution="h"))
+
+
+def provider_spent_month_usd() -> float:
+    """Paid-provider spend (fal, WaveSpeed, Hedra) logged on this PC in the current month."""
+    if not RUNS_LOG.exists():
+        return 0.0
+    m = month_start_utc().astimezone().strftime("%Y%m%d_%H%M%S")
+    recs = [json.loads(l) for l in RUNS_LOG.read_text().splitlines() if l.strip()]
+    return sum(record_usd(r) for r in recs if not _is_modal_record(r) and r.get("time", "") >= m)
+
+
+_BUDGET_CACHE: dict = {}
+# Set by the phone API runner: called with the GPU call id right after a calm-preset job is spawned.
+ON_SPAWN: Callable[[str], None] | None = None
+
+
+def budget_spent_usd() -> float:
+    """Spend counted against SINGMOTION_TOTAL_BUDGET_USD, which mirrors the Modal usage limit: this month only (it
+    renews on the 1st like Modal's), Modal's real bill (PC and phone runs) + paid providers. Falls back to this
+    month's runs.jsonl records if the bill cannot be read. Cached for 60 s."""
+    if time.time() - _BUDGET_CACHE.get("t", 0) < 60:
+        return _BUDGET_CACHE["usd"]
+    try:
+        usd = modal_billed_usd() + provider_spent_month_usd()
+    except Exception:
+        m = month_start_utc().astimezone().strftime("%Y%m%d_%H%M%S")
+        recs = [json.loads(l) for l in RUNS_LOG.read_text().splitlines() if l.strip()] if RUNS_LOG.exists() else []
+        usd = sum(record_usd(r) for r in recs if r.get("time", "") >= m)
+    _BUDGET_CACHE.update(t=time.time(), usd=usd)
+    return usd
 
 
 def _wait_call(call, deadline_s: float, poll_s: float = 30.0):
@@ -249,6 +297,8 @@ def generate(model: str, ref_png: Path, cond_wav: Path, style: str, duration: fl
         # spawn + get: the job keeps running on Modal even if this client exits; its call id is saved so the
         # result can still be fetched (modal.FunctionCall.from_id(id).get())
         call = _fn(CALM_PRESETS[base]).spawn(img, wav, prompt, _longcat_segments(duration), **opts)
+        if ON_SPAWN:   # the phone API records the GPU call so "Cancel video" can stop it
+            ON_SPAWN(call.object_id)
         with (REPORTS / "pending_calls.jsonl").open("a") as f:
             f.write(json.dumps({"time": time.strftime("%Y%m%d_%H%M%S"), "function": CALM_PRESETS[base],
                                 "call_id": call.object_id, "duration_s": duration}) + "\n")
@@ -282,8 +332,8 @@ def scene_images(ref_png: Path | list[Path], prompt: str | list[str], seeds: lis
     if not CLOUD_ENABLED:
         raise PermissionError("Cloud generation is disabled (SINGMOTION_CLOUD_ENABLED=0).")
     est_usd = (150 + 75 * len(seeds)) * GPU_USD_PER_S[gpu] * CPU_RAM_OVERHEAD   # projection: load + ~75 s/image
-    if spent_usd() + 2 * est_usd > TOTAL_BUDGET_USD:
-        raise PermissionError(f"Budget stop: ${spent_usd():.2f} spent of ${TOTAL_BUDGET_USD}.")
+    if budget_spent_usd() + 2 * est_usd > TOTAL_BUDGET_USD:
+        raise PermissionError(f"Budget stop: ${budget_spent_usd():.2f} spent this month of ${TOTAL_BUDGET_USD}.")
     t0 = time.time()
     imgs = [p.read_bytes() for p in ref_png] if isinstance(ref_png, list) else ref_png.read_bytes()
     res = _fn("gen_scene_images", gpu).remote(imgs, prompt, seeds, width, height)
@@ -345,11 +395,11 @@ def sync_api_secret() -> dict:
     env = dotenv_values(ROOT / ".env")
     if not env.get("SINGMOTION_API_TOKEN"):
         raise SystemExit("SINGMOTION_API_TOKEN is missing from .env")
-    recs = [json.loads(l) for l in RUNS_LOG.read_text().splitlines() if l.strip()] if RUNS_LOG.exists() else []
-    provider = round(sum(record_usd(r) for r in recs if not _is_modal_record(r)), 2)
+    provider = round(provider_spent_month_usd(), 2)
+    # provider spend counts for its month only: the cloud treats it as 0 once a new month starts
     vals = {"SINGMOTION_API_TOKEN": env["SINGMOTION_API_TOKEN"], "SINGMOTION_TOTAL_BUDGET_USD": TOTAL_BUDGET_USD,
             "SINGMOTION_MAX_JOB_COST_USD": MAX_JOB_COST_USD, "SINGMOTION_PROVIDER_SPENT_USD": provider,
-            "SINGMOTION_BUDGET_SINCE": "2026-12-01"}
+            "SINGMOTION_PROVIDER_SPENT_MONTH": month_start_utc().strftime("%Y-%m")}
     with tempfile.TemporaryDirectory() as d:
         p = Path(d) / "api.env"
         p.write_text("".join(f"{k}={v}\n" for k, v in vals.items()), encoding="utf-8")
@@ -391,8 +441,8 @@ def main():
     elif a.cmd == "download":
         if not CLOUD_ENABLED:
             raise SystemExit("Cloud is disabled (SINGMOTION_CLOUD_ENABLED=0).")
-        if spent_usd() + 1.0 > TOTAL_BUDGET_USD:
-            raise SystemExit(f"Budget stop: ${spent_usd():.2f} spent of ${TOTAL_BUDGET_USD}.")
+        if budget_spent_usd() + 1.0 > TOTAL_BUDGET_USD:
+            raise SystemExit(f"Budget stop: ${budget_spent_usd():.2f} spent this month of ${TOTAL_BUDGET_USD}.")
         t0 = time.time()
         res = _fn("download_weights").remote(a.model)
         secs = time.time() - t0

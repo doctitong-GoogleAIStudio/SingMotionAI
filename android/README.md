@@ -6,7 +6,10 @@ generator "calm budget" on one H100, sync correction, quality checks) run on Mod
 section at the end of `singmotion/modal_app.py`.
 
 ## What the app does
-- Photo (system photo picker; sent as an upright JPEG, at most 2048 px) and song (any audio or video file).
+- Photo: Take selfie (the phone's camera app, front camera requested; no camera permission needed) or Choose photo
+  (system photo picker). Sent as an upright JPEG, at most 2048 px. Song: any audio or video file.
+- Start over (top right) clears the photo, song, settings and the last video. While a video is being made the same
+  button is Cancel video: it stops the cloud job (time already used is still charged).
 - Start time and length (10 s or 6 s); shows the cost per video and the budget left before you start, and asks
   to confirm.
 - Progress with an elapsed timer and the estimated time left. You can close the app: the video keeps being made,
@@ -34,7 +37,13 @@ people you trust. To lock out an APK: put a new `SINGMOTION_API_TOKEN` in `.env`
 `python -m singmotion.cloud sync-api`, update `server.properties` and build the app again.
 
 ## Budget
-The cloud checks Modal's real bill (including the current hour) plus the paid-provider spend logged on the PC
-against `SINGMOTION_TOTAL_BUDGET_USD`, with a 1.3x margin per video. After changing the budget in `.env`, run
-`python -m singmotion.cloud sync-api` (the API uses the new budget at once; a new app key takes effect when the
-API's containers restart, about 2 minutes without requests).
+`SINGMOTION_TOTAL_BUDGET_USD` in `.env` mirrors the Modal usage limit (Modal does not let programs read that limit,
+so it is set once in `.env` to the same amount). It is a monthly budget, like Modal's: spend is Modal's real bill
+for the current month (PC and phone videos, including the hour still running) plus paid-provider spend logged on
+the PC this month, so it renews on the 1st by itself. The PC and the phone show the same figure, and each video
+keeps a 1.3x margin.
+
+When you raise the Modal limit: put the same amount in `.env` and start the PC app once
+(START_SINGMOTION_AI.bat copies it to the phone API), or run `python -m singmotion.cloud sync-api`. If Modal's own
+limit stops a video, the app says so. A new app key takes effect when the API's containers restart (about
+2 minutes without requests).

@@ -470,19 +470,17 @@ API_DURATIONS = (6, 10)
 
 
 def _api_spent_usd() -> float:
-    """Real spend for the budget guard: Modal's own bill since SINGMOTION_BUDGET_SINCE, including the hour still
-    running (Modal fills it in as usage happens; checked 2026-12-08), plus the paid-provider spend logged on the PC
-    (SINGMOTION_PROVIDER_SPENT_USD), plus the full estimate of phone jobs not finished yet (only partly billed)."""
-    import datetime as dt
-    since = dt.datetime.fromisoformat(_api_cfg("SINGMOTION_BUDGET_SINCE", "2026-12-01")).replace(
-        tzinfo=dt.timezone.utc)
-    next_hour = (dt.datetime.now(dt.timezone.utc).replace(minute=0, second=0, microsecond=0)
-                 + dt.timedelta(hours=1))
-    billed = sum(float(r.cost) for r in modal.Workspace.from_context().billing.report(start=since, end=next_hour,
-                                                                                      resolution="h"))
+    """Spend this month (Modal's billing cycle; the budget renews on the 1st like the Modal usage limit it mirrors):
+    Modal's own bill including the hour still running (Modal fills it in as usage happens; checked 2026-12-08),
+    plus the paid-provider spend logged on the PC this month, plus the full estimate of phone jobs not finished yet
+    (only partly billed)."""
+    from singmotion import cloud
+    month = cloud.month_start_utc().strftime("%Y-%m")
+    provider = (float(_api_cfg("SINGMOTION_PROVIDER_SPENT_USD", "0") or 0)
+                if _api_cfg("SINGMOTION_PROVIDER_SPENT_MONTH", month) == month else 0.0)
     unfinished = sum(float(j.get("estimate_usd") or 0) for _, j in api_jobs.items()
                      if j.get("status") in ("queued", "running") and time.time() - j.get("created", 0) < 50 * 60)
-    return billed + float(_api_cfg("SINGMOTION_PROVIDER_SPENT_USD", "0") or 0) + unfinished
+    return cloud.modal_billed_usd() + provider + unfinished
 
 
 def _api_estimate(duration: float) -> dict:
@@ -522,14 +520,21 @@ def api_run_job(job_id: str) -> dict:
     t0, lines = time.time(), []
 
     def upd(**kw):
-        job.update(kw, updated=time.time())
-        api_jobs[job_id] = job
+        cur = api_jobs.get(job_id) or job   # merge with the latest state (the API adds call ids, may cancel)
+        if cur.get("status") == "cancelled":
+            return
+        cur.update(kw, updated=time.time())
+        api_jobs[job_id] = cur
 
     def log(msg: str):
         lines.append(f"[{time.time() - t0:5.0f}s] {msg}")
         upd(stage=msg[:200], log=lines[-30:])
 
     upd(status="running", started=time.time())
+    cloud.ON_SPAWN = lambda call_id: upd(gpu_call_id=call_id)   # lets "Cancel video" stop the GPU job too
+    # the per-request budget values (a container's secret env can be older)
+    cloud.TOTAL_BUDGET_USD = float(_api_cfg("SINGMOTION_TOTAL_BUDGET_USD", str(cloud.TOTAL_BUDGET_USD)))
+    cloud.MAX_JOB_COST_USD = float(_api_cfg("SINGMOTION_MAX_JOB_COST_USD", str(cloud.MAX_JOB_COST_USD)))
     d = Path(API_DATA, "api", job_id)
     result = {}
     try:
@@ -549,7 +554,13 @@ def api_run_job(job_id: str) -> dict:
                       sync_shift=(r.get("correction") or {}).get("applied_shift_frames", 0))
         sh.rmtree(Path(r["job_dir"]), ignore_errors=True)   # vocals, face crops, trials: not kept
     except Exception as e:
-        result = dict(status="failed", error=f"{type(e).__name__}: {e}"[:600])
+        err = f"{type(e).__name__}: {e}"
+        low = err.lower()
+        if "limit" in low and any(k in low for k in ("spend", "usage", "billing", "budget")):
+            err = ("Modal's usage limit was reached, so the cloud stopped. Raise the limit on modal.com (Settings, "
+                   "Usage and Billing) and set the same amount as SINGMOTION_TOTAL_BUDGET_USD in the PC's .env. "
+                   f"({err[:200]})")
+        result = dict(status="failed", error=err[:600])
     finally:
         sh.rmtree(d, ignore_errors=True)   # uploaded photo and full song: not kept
         api_data.commit()                  # the video is on the volume before the phone is told it is ready
@@ -638,9 +649,9 @@ def api():
         if e["usd"] > float(_api_cfg("SINGMOTION_MAX_JOB_COST_USD", "5")):
             raise HTTPException(402, f"Estimated cost ${e['usd']} is above the per-video limit")
         if st["spent_usd"] + e["usd"] * 1.3 > st["budget_usd"]:
-            raise HTTPException(402, f"Budget reached: ${st['spent_usd']} of ${st['budget_usd']} spent. "
-                                     "To make more videos, raise SINGMOTION_TOTAL_BUDGET_USD in the PC's .env and "
-                                     "run: python -m singmotion.cloud sync-api")
+            raise HTTPException(402, f"This month's budget is used up: ${st['spent_usd']} of ${st['budget_usd']} spent. "
+                                     "It renews on the 1st. To make more videos now, raise the Modal usage limit "
+                                     "and SINGMOTION_TOTAL_BUDGET_USD in the PC's .env, then start the PC app once.")
         job_id = sec.token_hex(8)
         d = Path(API_DATA, "api", job_id)
         d.mkdir(parents=True)
@@ -660,7 +671,10 @@ def api():
         api_jobs[job_id] = {"id": job_id, "status": "queued", "created": time.time(), "start_s": start_s,
                             "duration_s": duration_s, "estimate_usd": e["usd"], "estimate_seconds": e["seconds"],
                             "stage": "Waiting for a cloud machine...", **names}
-        api_run_job.spawn(job_id)
+        call = api_run_job.spawn(job_id)
+        cur = api_jobs.get(job_id) or {}
+        cur["call_id"] = call.object_id
+        api_jobs[job_id] = cur
         return {"id": job_id, "estimate_usd": e["usd"], "estimate_seconds": e["seconds"]}
 
     @web.get("/v1/jobs/{job_id}", dependencies=[Depends(auth)])
@@ -683,14 +697,27 @@ def api():
 
     @web.delete("/v1/jobs/{job_id}", dependencies=[Depends(auth)])
     def delete(job_id: str):
+        """Delete a finished video, or cancel a video still being made: stops the pipeline container and the GPU
+        job (cloud time already used is still billed). Uploads and outputs are removed either way."""
+        import shutil as sh
         j = own_job(job_id)
-        if j.get("status") in ("queued", "running"):
-            raise HTTPException(409, "The video is still being made")
+        cancelled = j.get("status") in ("queued", "running")
+        if cancelled:
+            j.update(status="cancelled", stage="Cancelled", updated=time.time())
+            api_jobs[job_id] = j          # the runner stops writing once it sees "cancelled"
+            for key in ("gpu_call_id", "call_id"):
+                if j.get(key):
+                    try:
+                        modal.FunctionCall.from_id(j[key]).cancel(terminate_containers=True)
+                    except Exception:
+                        pass
+        sh.rmtree(Path(API_DATA, "api", job_id), ignore_errors=True)
         for p in Path(API_DATA, "outputs").glob(f"SingMotion_{job_id}*"):
             p.unlink(missing_ok=True)
         api_data.commit()
-        j.update(status="deleted")
-        api_jobs[job_id] = j
-        return {"ok": True}
+        if not cancelled:
+            j.update(status="deleted")
+            api_jobs[job_id] = j
+        return {"ok": True, "cancelled": cancelled}
 
     return web

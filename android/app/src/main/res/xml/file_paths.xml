@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <files-path name="videos" path="videos/" />
+    <!-- the selfie the camera app writes (kept only until the next selfie or Start over) -->
+    <cache-path name="camera" path="camera/" />
 </paths>

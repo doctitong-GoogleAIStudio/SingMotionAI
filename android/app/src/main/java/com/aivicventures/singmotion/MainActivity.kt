@@ -1,6 +1,8 @@
 package com.aivicventures.singmotion
 
+import android.content.ActivityNotFoundException
 import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
@@ -50,6 +52,7 @@ class MainActivity : AppCompatActivity() {
     private val prefs by lazy { getSharedPreferences("singmotion", MODE_PRIVATE) }
 
     private lateinit var form: View
+    private lateinit var reset: MaterialButton
     private lateinit var photoPreview: ImageView
     private lateinit var songNameView: TextView
     private lateinit var startTime: TextInputEditText
@@ -73,6 +76,28 @@ class MainActivity : AppCompatActivity() {
     private var pollJob: Job? = null
     private var tickJob: Job? = null
     private var busyUploading = false
+    private var uploadJob: Job? = null
+
+    /** The system camera app, asked for the front camera (camera apps that ignore the hint open the back one). */
+    private class TakeSelfie : ActivityResultContracts.TakePicture() {
+        override fun createIntent(context: Context, input: Uri): Intent = super.createIntent(context, input).apply {
+            putExtra("android.intent.extras.CAMERA_FACING", 1)
+            putExtra("android.intent.extras.LENS_FACING_FRONT", 1)
+            putExtra("android.intent.extra.USE_FRONT_CAMERA", true)
+        }
+    }
+
+    private var pendingSelfie: Uri? = null
+    private val takeSelfie = registerForActivityResult(TakeSelfie()) { ok ->
+        val uri = pendingSelfie
+        if (ok && uri != null) {
+            photoUri = uri
+            photoPreview.setImageDrawable(null)   // same URI as a previous selfie: force a reload
+            photoPreview.setImageURI(uri)
+            photoPreview.visibility = View.VISIBLE
+            updateGenerateButton()
+        }
+    }
 
     private val pickPhoto = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
@@ -109,6 +134,7 @@ class MainActivity : AppCompatActivity() {
             insets
         }
         form = findViewById(R.id.form)
+        reset = findViewById(R.id.reset)
         photoPreview = findViewById(R.id.photoPreview)
         songNameView = findViewById(R.id.songName)
         startTime = findViewById(R.id.startTime)
@@ -125,6 +151,8 @@ class MainActivity : AppCompatActivity() {
         resultInfo = findViewById(R.id.resultInfo)
         error = findViewById(R.id.error)
 
+        findViewById<MaterialButton>(R.id.takeSelfie).setOnClickListener { openCamera() }
+        reset.setOnClickListener { if (prefs.getString("job_id", null) != null) confirmCancel() else startOver() }
         findViewById<MaterialButton>(R.id.choosePhoto).setOnClickListener {
             pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         }
@@ -164,6 +192,7 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ form
 
     private fun showForm() {
+        setResetButton(cancel = false)
         form.visibility = View.VISIBLE
         progressCard.visibility = View.GONE
         resultBox.visibility = View.GONE
@@ -181,9 +210,12 @@ class MainActivity : AppCompatActivity() {
                 } else buildString {
                     append(String.format(Locale.US, "Each video costs about $%.2f and takes about %d min.\n",
                         s.getDouble("video_usd"), (s.getDouble("video_seconds") / 60).roundToInt()))
-                    append(String.format(Locale.US, "Budget left: $%.2f of $%.2f", s.getDouble("left_usd"), s.getDouble("budget_usd")))
+                    append(String.format(Locale.US, "Budget left this month: $%.2f of $%.2f",
+                        s.getDouble("left_usd"), s.getDouble("budget_usd")))
                     val n = s.getInt("videos_left")
-                    append(if (n > 0) " (about $n video${if (n == 1) "" else "s"})." else ". That is not enough for a video: raise the budget on the PC.")
+                    append(if (n > 0) " (about $n video${if (n == 1) "" else "s"})."
+                           else ". That is not enough for a video. It renews on the 1st, or raise the Modal usage " +
+                                "limit and the budget in the PC's .env, then start the PC app once.")
                     if (s.optBoolean("busy")) append("\nAnother video is being made right now.")
                 }
             } catch (e: IOException) {
@@ -240,13 +272,14 @@ class MainActivity : AppCompatActivity() {
         busyUploading = true
         updateGenerateButton()
         form.visibility = View.GONE
+        reset.isEnabled = false   // while uploading; becomes "Cancel video" once the cloud has the job
         progressCard.visibility = View.VISIBLE
         timer.text = "0:00"
         eta.text = "Uploading…"
         stage.text = ""
         progress.isIndeterminate = false
         progress.setProgressCompat(0, false)
-        lifecycleScope.launch {
+        uploadJob = lifecycleScope.launch {
             try {
                 val res = withContext(Dispatchers.IO) {
                     val jpeg = photoJpeg(photo)
@@ -279,6 +312,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun startPolling(id: String) {
         pollJob?.cancel()
+        setResetButton(cancel = true)
         form.visibility = View.GONE
         resultBox.visibility = View.GONE
         progressCard.visibility = View.VISIBLE
@@ -317,7 +351,7 @@ class MainActivity : AppCompatActivity() {
                             refreshStatus()
                             return@launch
                         }
-                        "deleted" -> {
+                        "deleted", "cancelled" -> {
                             tickJob?.cancel(); prefs.edit { remove("job_id") }; showForm(); refreshStatus(); return@launch
                         }
                     }
@@ -370,6 +404,7 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ result
 
     private fun showResult(file: File, info: String) {
+        setResetButton(cancel = false)
         form.visibility = View.GONE
         progressCard.visibility = View.GONE
         resultBox.visibility = View.VISIBLE
@@ -414,6 +449,75 @@ class MainActivity : AppCompatActivity() {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         startActivity(Intent.createChooser(send, getString(R.string.share)))
+    }
+
+    // ------------------------------------------------------------------ selfie, start over, cancel
+
+    private fun openCamera() {
+        val dir = File(cacheDir, "camera").apply { mkdirs() }
+        // a new name each time, so the preview never shows an older selfie from the image cache
+        dir.listFiles()?.forEach { it.delete() }
+        val file = File(dir, "selfie_${System.currentTimeMillis()}.jpg")
+        val uri = FileProvider.getUriForFile(this, "$packageName.files", file)
+        pendingSelfie = uri
+        try {
+            takeSelfie.launch(uri)
+        } catch (e: ActivityNotFoundException) {
+            showError("No camera app was found on this phone. Use Choose photo instead.")
+        }
+    }
+
+    private fun setResetButton(cancel: Boolean) {
+        reset.isEnabled = true
+        reset.text = getString(if (cancel) R.string.cancel_video else R.string.start_over)
+    }
+
+    /** Clears the photo, song, start time, length, messages and the last video, and checks the budget again. */
+    private fun startOver() {
+        video.stopPlayback()
+        photoUri = null
+        songUri = null
+        songSeconds = null
+        photoPreview.setImageDrawable(null)
+        photoPreview.visibility = View.GONE
+        songNameView.text = getString(R.string.no_song)
+        startTime.setText("0:00")
+        lengthGroup.check(R.id.len10)
+        hideError()
+        File(cacheDir, "camera").listFiles()?.forEach { it.delete() }
+        prefs.edit { remove("last_video"); remove("last_info") }
+        showForm()
+        refreshStatus()
+    }
+
+    private fun confirmCancel() {
+        val id = prefs.getString("job_id", null) ?: return
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Cancel this video?")
+            .setMessage("The cloud stops making it now. The cloud time already used is still charged, and the " +
+                "video cannot be recovered.")
+            .setPositiveButton("Cancel video") { _, _ ->
+                reset.isEnabled = false
+                lifecycleScope.launch {
+                    try {
+                        withContext(Dispatchers.IO) { api.delete(id) }
+                    } catch (e: Api.HttpError) {
+                        if (e.code != 404) { reset.isEnabled = true; showError(friendly(e)); return@launch }
+                    } catch (e: IOException) {
+                        reset.isEnabled = true
+                        showError(friendly(e))
+                        return@launch
+                    }
+                    pollJob?.cancel()
+                    tickJob?.cancel()
+                    prefs.edit { remove("job_id") }
+                    showForm()
+                    Toast.makeText(this@MainActivity, "Video cancelled", Toast.LENGTH_SHORT).show()
+                    refreshStatus()
+                }
+            }
+            .setNegativeButton("Keep making it", null)
+            .show()
     }
 
     // ------------------------------------------------------------------ helpers
