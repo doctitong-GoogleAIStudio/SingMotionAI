@@ -35,4 +35,16 @@
     <string name="share">Share</string>
     <string name="new_video">New video</string>
     <string name="ai_note">Videos are made by AI (LongCat-Video-Avatar on Modal cloud GPUs). Label them as AI-generated when you share them.</string>
+    <string name="about">About</string>
+    <string name="about_title">About SingMotion AI</string>
+    <string name="developed_by_label">Developed by</string>
+    <string name="developer">AIVICVENTURES</string>
+    <string name="about_text">SingMotion AI turns a photo and a song into a short AI-generated singing video. Videos are made by AI and carry an \"AI-generated\" label.</string>
+    <string name="theme">Theme</string>
+    <string name="theme_system">System default</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="version_line">Version %1$s</string>
+    <string name="build_line">Build %1$d</string>
+    <string name="footer_line">Version %1$s (build %2$d) · Developed by AIVICVENTURES</string>
 </resources>

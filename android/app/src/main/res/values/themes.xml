@@ -1,10 +1,129 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="brand">#6A3DE8</color>
-    <color name="brand_dark">#B9A4FF</color>
-    <color name="icon_bg">#2B1B66</color>
-
+    <!-- Light and dark follow the phone, or the choice in the app (palette button > Theme). -->
     <style name="Theme.SingMotion" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/brand</item>
+        <item name="colorPrimary">@color/sm_primary</item>
+        <item name="colorOnPrimary">@color/sm_on_primary</item>
+        <item name="colorPrimaryContainer">@color/sm_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/sm_on_primary_container</item>
+        <item name="colorSecondary">@color/sm_secondary</item>
+        <item name="colorOnSecondary">@color/sm_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/sm_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/sm_on_secondary_container</item>
+        <item name="colorTertiary">@color/sm_tertiary</item>
+        <item name="android:colorBackground">@color/sm_background</item>
+        <item name="colorOnBackground">@color/sm_on_background</item>
+        <item name="colorSurface">@color/sm_surface</item>
+        <item name="colorOnSurface">@color/sm_on_surface</item>
+        <item name="colorSurfaceVariant">@color/sm_surface_variant</item>
+        <item name="colorOnSurfaceVariant">@color/sm_on_surface_variant</item>
+        <item name="colorSurfaceContainerLowest">@color/sm_surface_container_lowest</item>
+        <item name="colorSurfaceContainerLow">@color/sm_surface_container_low</item>
+        <item name="colorSurfaceContainer">@color/sm_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/sm_surface_container_high</item>
+        <item name="colorSurfaceContainerHighest">@color/sm_surface_container_highest</item>
+        <item name="colorOutline">@color/sm_outline</item>
+        <item name="colorOutlineVariant">@color/sm_outline_variant</item>
+        <item name="colorError">@color/sm_error</item>
+
+        <!-- bold type: Roboto Black for big headings, bold titles and buttons -->
+        <item name="textAppearanceDisplayMedium">@style/TextAppearance.SingMotion.Display</item>
+        <item name="textAppearanceHeadlineMedium">@style/TextAppearance.SingMotion.Headline</item>
+        <item name="textAppearanceTitleLarge">@style/TextAppearance.SingMotion.TitleLarge</item>
+        <item name="textAppearanceTitleMedium">@style/TextAppearance.SingMotion.Title</item>
+        <item name="textAppearanceLabelLarge">@style/TextAppearance.SingMotion.Label</item>
+
+        <item name="materialButtonStyle">@style/Widget.SingMotion.Button</item>
+        <item name="materialButtonOutlinedStyle">@style/Widget.SingMotion.Button.Outlined</item>
+        <item name="borderlessButtonStyle">@style/Widget.SingMotion.Button.Text</item>
+        <item name="materialCardViewStyle">@style/Widget.SingMotion.Card</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.SingMotion.Dialog</item>
+    </style>
+
+    <style name="TextAppearance.SingMotion.Display" parent="TextAppearance.Material3.DisplayMedium">
+        <item name="fontFamily">sans-serif-black</item>
+        <item name="android:fontFamily">sans-serif-black</item>
+    </style>
+
+    <style name="TextAppearance.SingMotion.Headline" parent="TextAppearance.Material3.HeadlineMedium">
+        <item name="fontFamily">sans-serif-black</item>
+        <item name="android:fontFamily">sans-serif-black</item>
+        <item name="android:letterSpacing">-0.01</item>
+    </style>
+
+    <style name="TextAppearance.SingMotion.TitleLarge" parent="TextAppearance.Material3.TitleLarge">
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="TextAppearance.SingMotion.Title" parent="TextAppearance.Material3.TitleMedium">
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">18sp</item>
+    </style>
+
+    <style name="TextAppearance.SingMotion.Label" parent="TextAppearance.Material3.LabelLarge">
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0.02</item>
+    </style>
+
+    <!-- the app name on the gradient header -->
+    <style name="TextAppearance.SingMotion.Brand" parent="TextAppearance.Material3.HeadlineLarge">
+        <item name="fontFamily">sans-serif-black</item>
+        <item name="android:fontFamily">sans-serif-black</item>
+        <item name="android:textColor">@color/on_hero</item>
+        <item name="android:textSize">34sp</item>
+        <item name="android:letterSpacing">-0.01</item>
+    </style>
+
+    <style name="Widget.SingMotion.Button" parent="Widget.Material3.Button">
+        <item name="android:textAppearance">@style/TextAppearance.SingMotion.Label</item>
+        <item name="android:minHeight">52dp</item>
+    </style>
+
+    <style name="Widget.SingMotion.Button.Outlined" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:textAppearance">@style/TextAppearance.SingMotion.Label</item>
+        <item name="android:minHeight">52dp</item>
+    </style>
+
+    <style name="Widget.SingMotion.Button.Text" parent="Widget.Material3.Button.TextButton">
+        <item name="android:textAppearance">@style/TextAppearance.SingMotion.Label</item>
+    </style>
+
+    <!-- the big "Make the video" button -->
+    <style name="Widget.SingMotion.Button.Big" parent="Widget.SingMotion.Button">
+        <item name="android:minHeight">60dp</item>
+        <item name="android:textSize">17sp</item>
+    </style>
+
+    <!-- small round icon buttons on the header -->
+    <style name="Widget.SingMotion.Button.HeroIcon" parent="Widget.Material3.Button.IconButton.Filled.Tonal">
+        <item name="backgroundTint">#33FFFFFF</item>
+        <item name="iconTint">@color/on_hero</item>
+    </style>
+
+    <style name="Widget.SingMotion.Button.HeroOutlined" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:textAppearance">@style/TextAppearance.SingMotion.Label</item>
+        <item name="android:textColor">@color/on_hero</item>
+        <item name="strokeColor">@color/on_hero_soft</item>
+    </style>
+
+    <style name="Widget.SingMotion.Card" parent="Widget.Material3.CardView.Filled">
+        <item name="cardBackgroundColor">?attr/colorSurfaceContainerLow</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.SingMotion.Card</item>
+        <item name="cardElevation">0dp</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="strokeColor">?attr/colorOutlineVariant</item>
+    </style>
+
+    <style name="ShapeAppearance.SingMotion.Card" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">22dp</item>
+    </style>
+
+    <style name="ThemeOverlay.SingMotion.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="materialAlertDialogTitleTextStyle">@style/SingMotion.DialogTitle</item>
+    </style>
+
+    <style name="SingMotion.DialogTitle" parent="MaterialAlertDialog.Material3.Title.Text">
+        <item name="android:textStyle">bold</item>
     </style>
 </resources>

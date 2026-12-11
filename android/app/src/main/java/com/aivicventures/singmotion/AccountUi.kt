@@ -54,6 +54,9 @@ class AccountUi(
 
     private var billing: Billing? = null
 
+    /** Extra Account-menu entries from the screen (Theme, About). */
+    var extraMenu: List<Pair<String, () -> Unit>> = emptyList()
+
     suspend fun loadConfig(): JSONObject? {
         config = runCatching { withContext(Dispatchers.IO) { api.config() } }.getOrNull() ?: config
         return config
@@ -157,6 +160,7 @@ class AccountUi(
         items += "Report a problem" to { report(lastJobId) }
         items += "Privacy policy" to { showPolicy("privacy-policy.md", "privacy_url") }
         items += "Terms of service" to { showPolicy("terms-of-service.md", "terms_url") }
+        items += extraMenu
         if (!owner) {
             items += "Manage subscription" to {
                 open("https://play.google.com/store/account/subscriptions?package=${activity.packageName}")

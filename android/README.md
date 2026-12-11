@@ -16,6 +16,8 @@ section at the end of `singmotion/modal_app.py`.
   and the app picks it up again when opened.
 - Plays the result; Save to Gallery (Movies/SingMotion AI) and Share. After the download the cloud copy is deleted.
 - Permissions: internet, plus Google Play Billing's own (billing, network state).
+- Look: gradient header with bold type; light or dark theme (sun/moon button: System default, Light or Dark,
+  remembered); About (info button or Account menu) shows the version, build and "Developed by AIVICVENTURES".
 
 ## Two kinds of build
 - **Developer build** (`assembleRelease`, with `apiToken` in `server.properties`): your **owner** account. No

@@ -22,6 +22,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
 import androidx.core.view.ViewCompat
@@ -134,6 +135,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // light / dark: applied in SingMotionApp before this screen exists
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -170,6 +172,12 @@ class MainActivity : AppCompatActivity() {
         resultInfo = findViewById(R.id.resultInfo)
         error = findViewById(R.id.error)
 
+        findViewById<MaterialButton>(R.id.themeButton).setOnClickListener { chooseTheme() }
+        findViewById<MaterialButton>(R.id.aboutButton).setOnClickListener { showAbout() }
+        findViewById<TextView>(R.id.footer).text =
+            getString(R.string.footer_line, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
+        account.extraMenu = listOf(getString(R.string.theme) to { chooseTheme() },
+                                   getString(R.string.about_title) to { showAbout() })
         findViewById<MaterialButton>(R.id.signIn).setOnClickListener { hideError(); account.signIn() }
         getVideos.setOnClickListener { account.plans() }
         findViewById<MaterialButton>(R.id.accountMenu).setOnClickListener {
@@ -195,6 +203,19 @@ class MainActivity : AppCompatActivity() {
         video.setOnPreparedListener { it.isLooping = true }
         video.setOnClickListener { if (video.isPlaying) video.pause() else video.start() }
 
+        // the photo and song survive a theme switch (the screen is rebuilt in the new colors)
+        savedInstanceState?.let { st ->
+            st.getString("photo")?.let { u ->
+                photoUri = Uri.parse(u)
+                photoPreview.setImageURI(photoUri)
+                photoPreview.visibility = View.VISIBLE
+            }
+            st.getString("song")?.let { u ->
+                songUri = Uri.parse(u)
+                songSeconds = st.getDouble("song_s", -1.0).takeIf { it >= 0 }
+                songNameView.text = st.getString("song_label") ?: getString(R.string.no_song)
+            }
+        }
         if (BuildConfig.API_URL.isBlank()) showError("This build has no cloud address. Rebuild it with android/server.properties.")
     }
 
@@ -209,6 +230,16 @@ class MainActivity : AppCompatActivity() {
             pending != null -> startPolling(pending)
             last != null -> showResult(last, prefs.getString("last_info", "").orEmpty())
             !busyUploading -> { showForm(); refreshStatus() }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        photoUri?.let { outState.putString("photo", it.toString()) }
+        songUri?.let {
+            outState.putString("song", it.toString())
+            outState.putString("song_label", songNameView.text.toString())
+            songSeconds?.let { s -> outState.putDouble("song_s", s) }
         }
     }
 
@@ -652,6 +683,47 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             .setNegativeButton("Keep making it", null)
+            .show()
+    }
+
+    // ------------------------------------------------------------------ theme and About
+
+    private fun chooseTheme() {
+        if (busyUploading) {
+            Toast.makeText(this, "Wait until the upload has finished", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val modes = intArrayOf(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM, AppCompatDelegate.MODE_NIGHT_NO,
+                               AppCompatDelegate.MODE_NIGHT_YES)
+        val labels = arrayOf(getString(R.string.theme_system), getString(R.string.theme_light),
+                             getString(R.string.theme_dark))
+        val current = modes.indexOf(prefs.getInt("night_mode", AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)).coerceAtLeast(0)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.theme)
+            .setSingleChoiceItems(labels, current) { d, which ->
+                d.dismiss()
+                if (which != current) {
+                    prefs.edit { putInt("night_mode", modes[which]) }
+                    AppCompatDelegate.setDefaultNightMode(modes[which])   // rebuilds the screen in the new colors
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showAbout() {
+        val v = layoutInflater.inflate(R.layout.dialog_about, null)
+        v.findViewById<TextView>(R.id.aboutVersion).text = getString(R.string.version_line, BuildConfig.VERSION_NAME)
+        v.findViewById<TextView>(R.id.aboutBuild).text = getString(R.string.build_line, BuildConfig.VERSION_CODE)
+        v.findViewById<MaterialButton>(R.id.aboutPrivacy).setOnClickListener {
+            account.showPolicy("privacy-policy.md", "privacy_url")
+        }
+        v.findViewById<MaterialButton>(R.id.aboutTerms).setOnClickListener {
+            account.showPolicy("terms-of-service.md", "terms_url")
+        }
+        MaterialAlertDialogBuilder(this)
+            .setView(v)
+            .setPositiveButton("Close", null)
             .show()
     }
 

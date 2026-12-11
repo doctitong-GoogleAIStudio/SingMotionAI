@@ -23,8 +23,8 @@ android {
         applicationId = "com.aivicventures.singmotion"
         minSdk = 29
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.3.0"
+        versionCode = 5
+        versionName = "0.4.0"
         buildConfigField("String", "API_URL", quoted(server.getProperty("apiUrl", "")))
         buildConfigField("String", "API_TOKEN", quoted(if (storeBuild) "" else server.getProperty("apiToken", "")))
     }

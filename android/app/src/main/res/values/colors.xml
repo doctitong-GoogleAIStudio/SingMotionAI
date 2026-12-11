@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Light theme colors. Dark theme: values-night/colors.xml (same names). -->
+<resources>
+    <color name="brand">#6A3DE8</color>
+    <color name="brand_pink">#E8467C</color>
+    <color name="brand_dark">#B9A4FF</color>
+    <color name="icon_bg">#2B1B66</color>
+
+    <color name="sm_primary">#6A3DE8</color>
+    <color name="sm_on_primary">#FFFFFF</color>
+    <color name="sm_primary_container">#E7DEFF</color>
+    <color name="sm_on_primary_container">#21005E</color>
+    <color name="sm_secondary">#C2185B</color>
+    <color name="sm_on_secondary">#FFFFFF</color>
+    <color name="sm_secondary_container">#FFD9E2</color>
+    <color name="sm_on_secondary_container">#3E001D</color>
+    <color name="sm_tertiary">#00897B</color>
+    <color name="sm_background">#FBF8FF</color>
+    <color name="sm_on_background">#1B1A22</color>
+    <color name="sm_surface">#FBF8FF</color>
+    <color name="sm_on_surface">#1B1A22</color>
+    <color name="sm_surface_variant">#E6E0F0</color>
+    <color name="sm_on_surface_variant">#48454F</color>
+    <color name="sm_surface_container_lowest">#FFFFFF</color>
+    <color name="sm_surface_container_low">#F6F1FF</color>
+    <color name="sm_surface_container">#F1EBFC</color>
+    <color name="sm_surface_container_high">#EBE5F6</color>
+    <color name="sm_surface_container_highest">#E5DFF0</color>
+    <color name="sm_outline">#79757F</color>
+    <color name="sm_outline_variant">#CAC4D0</color>
+    <color name="sm_error">#BA1A1A</color>
+
+    <!-- gradient header -->
+    <color name="hero_start">#5B2FD6</color>
+    <color name="hero_end">#E8467C</color>
+    <color name="on_hero">#FFFFFF</color>
+    <color name="on_hero_soft">#E6FFFFFF</color>
+</resources>

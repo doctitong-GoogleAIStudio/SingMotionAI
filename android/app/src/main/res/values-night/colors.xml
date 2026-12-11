@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dark theme colors (same names as values/colors.xml) -->
+<resources>
+    <color name="sm_primary">#CDBDFF</color>
+    <color name="sm_on_primary">#36098F</color>
+    <color name="sm_primary_container">#4E24C4</color>
+    <color name="sm_on_primary_container">#E7DEFF</color>
+    <color name="sm_secondary">#FFB1C8</color>
+    <color name="sm_on_secondary">#650033</color>
+    <color name="sm_secondary_container">#8E0F4A</color>
+    <color name="sm_on_secondary_container">#FFD9E2</color>
+    <color name="sm_tertiary">#4FDBC9</color>
+    <color name="sm_background">#13121A</color>
+    <color name="sm_on_background">#E6E1EC</color>
+    <color name="sm_surface">#13121A</color>
+    <color name="sm_on_surface">#E6E1EC</color>
+    <color name="sm_surface_variant">#48454F</color>
+    <color name="sm_on_surface_variant">#CAC4D0</color>
+    <color name="sm_surface_container_lowest">#0E0D14</color>
+    <color name="sm_surface_container_low">#1B1A22</color>
+    <color name="sm_surface_container">#201E27</color>
+    <color name="sm_surface_container_high">#2A2832</color>
+    <color name="sm_surface_container_highest">#35333D</color>
+    <color name="sm_outline">#948F99</color>
+    <color name="sm_outline_variant">#48454F</color>
+    <color name="sm_error">#FFB4AB</color>
+
+    <color name="hero_start">#3D1A9E</color>
+    <color name="hero_end">#A82A5C</color>
+</resources>
