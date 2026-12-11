@@ -219,9 +219,17 @@ def modal_billed_usd(since=None) -> float:
     import datetime as dt
     import modal
     since = since or month_start_utc()
-    end = (dt.datetime.now(dt.timezone.utc).replace(minute=0, second=0, microsecond=0) + dt.timedelta(hours=1))
-    return sum(float(r.cost) for r in modal.Workspace.from_context().billing.report(start=since, end=end,
-                                                                                    resolution="h"))
+    now = dt.datetime.now(dt.timezone.utc)
+    end = now.replace(minute=0, second=0, microsecond=0) + dt.timedelta(hours=1)
+    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    billing = modal.Workspace.from_context().billing
+    # Modal refuses hourly reports longer than 7 days: whole days before today by day, today by the hour.
+    split = max(since, today)
+    usd = 0.0
+    if split > since:
+        usd += sum(float(r.cost) for r in billing.report(start=since, end=split, resolution="d"))
+    usd += sum(float(r.cost) for r in billing.report(start=split, end=end, resolution="h"))
+    return usd
 
 
 def provider_spent_month_usd() -> float:
